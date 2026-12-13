@@ -17,8 +17,11 @@ Benutzung:
   .\sync.ps1 pull     # Stand holen, local.enc auspacken
   .\sync.ps1 push     # local.enc aktualisieren, Stand hochladen
 
-.sync-files: ein Pfad je Zeile, relativ zum Projekt, Blattname mit Platzhaltern
-erlaubt, '#' leitet Kommentare ein. Fehlt die Datei oder ist sie leer, gibt es
+Laeuft unter Windows und Linux (PowerShell 7, unter CachyOS: paru -S powershell-bin).
+
+.sync-files: ein Pfad je Zeile, relativ zum Projekt, mit '/' als Trenner (ein
+'\' wird ebenso verstanden), Blattname mit Platzhaltern erlaubt, '#' leitet
+Kommentare ein. Fehlt die Datei oder ist sie leer, gibt es
 kein local.enc - so bei oeffentlichen Repos (clausis-tabi), deren Geheimnisse
 nur in Bitwarden liegen.
 
@@ -46,8 +49,11 @@ $stateFile = git -C $root rev-parse --path-format=absolute --git-path clan-sync-
 # ---------- Liste der nicht versionierten Dateien ----------
 $localFiles = @()
 $listFile = Join-Path $root '.sync-files'
+$sep = [System.IO.Path]::DirectorySeparatorChar
 if (Test-Path $listFile) {
-  $localFiles = @(Get-Content $listFile | ForEach-Object { ($_ -replace '#.*$', '').Trim() } | Where-Object { $_ })
+  # In .sync-files gilt '/' als Trenner (auf Windows auch '\'); hier auf das Zeichen des Systems umstellen.
+  $localFiles = @(Get-Content $listFile | ForEach-Object { ($_ -replace '#.*$', '').Trim() } | Where-Object { $_ } |
+      ForEach-Object { $_ -replace '[\\/]', $sep })
 }
 
 # ---------- Helfer ----------
@@ -196,7 +202,7 @@ function Import-Enc {
     Expand-Enc $stage
     # Hier geaendert, aber nie gepusht? Dann vor dem Ueberschreiben wegsichern.
     if ($state.Manifest -and $state.Manifest -ne (Get-Manifest $root)) {
-      $backup = Join-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) ("clan-sync-backup\" + (Get-Date -Format 'yyyy-MM-dd_HHmmss'))
+      $backup = Join-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) 'clan-sync-backup' (Get-Date -Format 'yyyy-MM-dd_HHmmss')
       foreach ($rel in (Get-LocalFileList $stage)) {
         $mine = Join-Path $root $rel
         if ((Test-Path $mine) -and ((Get-FileHash $mine).Hash -ne (Get-FileHash (Join-Path $stage $rel)).Hash)) {
@@ -209,6 +215,12 @@ function Import-Enc {
     }
     $n = Copy-LocalFiles $stage $root
     if ($n -eq 0) { Write-Host '   (leer)' -ForegroundColor DarkGray }
+    # Unter Linux/macOS: Geheimnisse nur fuer den eigenen Benutzer lesbar (600).
+    if (-not $IsWindows) {
+      foreach ($rel in (Get-LocalFileList $stage)) {
+        [System.IO.File]::SetUnixFileMode((Join-Path $root $rel), [System.IO.UnixFileMode]'UserRead, UserWrite')
+      }
+    }
   } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
   Set-State $blob (Get-Manifest $root)
 }
@@ -326,10 +338,24 @@ function Invoke-GitHub {
 }
 
 # ---------- Stick ----------
+# Einhaengepunkt des Sticks: unter Windows ueber die Datentraegerbezeichnung
+# (der Laufwerksbuchstabe wechselt je Rechner), unter Linux dort, wo udisks
+# bzw. der Desktop ihn unter seiner Bezeichnung einhaengt.
+function Find-StickRoot {
+  if ($IsWindows) {
+    $vol = Get-Volume | Where-Object { $_.FileSystemLabel -eq $VolumeLabel -and $_.DriveLetter } | Select-Object -First 1
+    if ($vol) { return "$($vol.DriveLetter):\" }
+    return $null
+  }
+  $user = if ($env:USER) { $env:USER } else { [Environment]::UserName }
+  $candidates = @("/run/media/$user/$VolumeLabel", "/media/$user/$VolumeLabel", "/media/$VolumeLabel", "/mnt/$VolumeLabel")
+  return $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+
 function Invoke-Stick {
-  $vol = Get-Volume | Where-Object { $_.FileSystemLabel -eq $VolumeLabel -and $_.DriveLetter } | Select-Object -First 1
-  if (-not $vol) { throw "Kein Datentraeger mit der Bezeichnung '$VolumeLabel' gefunden. Stick eingesteckt? Sonst -VolumeLabel angeben." }
-  $stickBase = "$($vol.DriveLetter):\Claude_Projekte\Webseiten"
+  $mount = Find-StickRoot
+  if (-not $mount) { throw "Kein Datentraeger mit der Bezeichnung '$VolumeLabel' gefunden. Stick eingesteckt (unter Linux: eingehaengt)? Sonst -VolumeLabel angeben." }
+  $stickBase = Join-Path $mount 'Claude_Projekte' 'Webseiten'
   $bare = Join-Path $stickBase "$project.git"
   $stickLocal = Join-Path $stickBase "$project-local"
   if (-not (Test-Path $bare)) { throw "Bare-Repo nicht gefunden: $bare" }
