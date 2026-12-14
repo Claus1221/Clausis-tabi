@@ -1,11 +1,12 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { useAuth } from './AuthGate.jsx'
-import { useProgress, computeStats, getSettings } from './useProgress.js'
+import { useProgress, computeStats, getSettings, localDate } from './useProgress.js'
 import { ProgressCtx } from './state/ProgressContext.js'
 import { C, JP } from './theme.js'
 import { TabBar } from './components/ui.jsx'
 import { completedKanaList } from './lib/kanaStats.js'
 import { learnedWordKanji } from './data/words.js'
+import { comebackState } from './lib/comeback.js'
 
 // Die fuenf Screens werden lazy geladen → jeder Tab ist ein eigener Code-Chunk
 // (kleinerer Erst-Download, schnellerer Start). Aufbau-Doku: ARCHITECTURE.md.
@@ -24,7 +25,7 @@ export default function TabiApp() {
   const [prevTab, setPrevTab] = useState('reise')   // Rücksprung aus den Einstellungen
   const [uebenMode, setUebenMode] = useState(null)  // gewünschter Übungsmodus beim Tab-Wechsel
   const { user, logout, recheckAccess } = useAuth()
-  const { progress, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, reset } = useProgress(user?.uid, 'ja', { onDenied: recheckAccess })
+  const { progress, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset } = useProgress(user?.uid, 'ja', { onDenied: recheckAccess })
   const { level } = computeStats(progress)
   const settings = getSettings(progress)
 
@@ -38,23 +39,31 @@ export default function TabiApp() {
     scheduleNew(learned)
   }, [progress.completedLessons, progress.completedWordBlocks, progress.srs])
 
-  // Wiederholungen leben an einem Ort (Üben). Andere Screens verlinken hierher;
-  // gestartet wird die in den Einstellungen gewählte Standard-Wiederholung.
-  const goToReview = () => { setUebenMode(settings.standardReview); setTab('ueben') }
+  // Rückkehr nach ≥ 4 Tagen Pause erkennen und den Tag merken (lib/comeback.js).
+  // startComeback schreibt erst, wenn ein echter Snapshot da ist, und nur einmal am Tag.
+  useEffect(() => {
+    if (comebackState(progress, localDate()).startNeeded) startComeback()
+  }, [progress.xpByDate, progress.lastActive, progress.comebackAt])
+
+  // Die eine Wiederholung lebt an einem Ort (Üben). Jeder Wiederholen-Knopf der
+  // App (Reise, Fortschritt, Üben) startet dieselbe gedeckelte, priorisierte
+  // Sitzung (lib/reviewPlan.js). settings.standardReview wird nicht mehr gelesen.
+  // mode 'comeback' = die Auffrischungs-Karten des Willkommens-Ablaufs.
+  const startReview = (mode = 'review') => { setUebenMode(mode); setTab('ueben') }
 
   // Einstellungen öffnen/schließen (merkt sich den vorherigen Tab für den Rücksprung).
   const openSettings = () => { setPrevTab(tab); setTab('einstellungen') }
 
   const screens = {
-    reise: <ReiseScreen onReview={goToReview} />,
+    reise: <ReiseScreen onReview={() => startReview()} onComebackCards={() => startReview('comeback')} />,
     lernen: <LernenScreen />,
-    ueben: <UebenScreen initialMode={uebenMode} onConsumeInitial={() => setUebenMode(null)} />,
-    fortschritt: <FortschrittScreen onReview={goToReview} />,
+    ueben: <UebenScreen initialMode={uebenMode} onConsumeInitial={() => setUebenMode(null)} onJourney={() => setTab('reise')} />,
+    fortschritt: <FortschrittScreen onReview={() => startReview()} />,
     einstellungen: <SettingsScreen onClose={() => setTab(prevTab)} />,
   }
 
   return (
-    <ProgressCtx.Provider value={{ progress, settings, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, reset }}>
+    <ProgressCtx.Provider value={{ progress, settings, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset }}>
     <div className="app-shell" style={{
       maxWidth: 480, margin: '0 auto', height: '100vh',
       display: 'flex', flexDirection: 'column', position: 'relative',

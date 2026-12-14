@@ -1,7 +1,6 @@
 import { useState, useContext } from 'react'
 import { C, JP } from '../theme.js'
 import { ProgressCtx } from '../state/ProgressContext.js'
-import { computeStats, dueKana } from '../useProgress.js'
 import { LESSONS } from '../data/kana.js'
 import { ALL_WORDS, learnedWordKanji } from '../data/words.js'
 import { GRAMMAR } from '../data/grammar.js'
@@ -14,15 +13,19 @@ import { SRS_STAGES } from '../lib/srs.js'
 import { periodBuckets, weekSummary } from '../lib/progress.js'
 import { chapterSrsKeys } from '../lib/chapters.js'
 import { learnedItems } from '../lib/learned.js'
+import { reviewSummary, cardCount } from '../lib/reviewPlan.js'
 import { isGrammarKey } from '../lib/grammarSrs.js'
 import { isNodeDone } from '../lib/path.js'
+import { learningStats, markPauseWeeks } from '../lib/stats.js'
 import { Card } from '../components/ui.jsx'
 
 export default function FortschrittScreen({ onReview }) {
-  const { progress, reset } = useContext(ProgressCtx)
+  const { progress, settings, reset } = useContext(ProgressCtx)
   const [period, setPeriod] = useState('woche')
   const [selBadge, setSelBadge] = useState(null)  // angetipptes Abzeichen (Detailzeile)
-  const stats = computeStats(progress)
+  // Sanfte Kennzahlen statt Tage in Folge (lib/stats.js): aktive Tage diese Woche,
+  // Lerntage gesamt; Serien-Abzeichen an der längsten je erreichten Serie.
+  const stats = learningStats(progress)
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0
 
   const completed = progress.completedLessons || []
@@ -45,7 +48,9 @@ export default function FortschrittScreen({ onReview }) {
   const xpToNext = 1000 - xpInLevel
 
   // Zeitraum-Chart.
-  const buckets = periodBuckets(progress.xpByDate || {}, period)
+  // Im Monatsblick sind Wochen ohne XP nach dem ersten Lerntag „Pause“ statt leerer Balken.
+  const rawBuckets = periodBuckets(progress.xpByDate || {}, period)
+  const buckets = period === 'monat' ? markPauseWeeks(rawBuckets, progress.xpByDate || {}) : rawBuckets
   const periodTotal = buckets.reduce((a, b) => a + b.xp, 0)
   const maxXP = Math.max(1, ...buckets.map(b => b.xp))
 
@@ -60,7 +65,8 @@ export default function FortschrittScreen({ onReview }) {
   const srsVals = Object.entries(progress.srs || {}).filter(([k]) => curriculumSet.has(k)).map(([, v]) => v)
   const stageCounts = SRS_STAGES.map(s => ({ ...s, n: srsVals.filter(s.test).length }))
   const vocabTotal = srsVals.length
-  const due = dueKana(progress, reviewPool).length
+  // Wiederholen-Knopf: dieselbe Zahl wie überall (Rest des Tagesumfangs).
+  const { due, today: reviewToday } = reviewSummary(progress, settings)
 
   // Fertigkeiten mit Aufschlüsselung (so kommt der Prozentwert zustande).
   const skills = [
@@ -91,8 +97,8 @@ export default function FortschrittScreen({ onReview }) {
     { icon: '👣', label: 'Erste Schritte', sub: 'Erste Lektion geschafft', now: Math.min(completed.length, 1), goal: 1 },
     { icon: '🈴', label: 'Hiragana-Meister', sub: 'Alle 46 Hiragana gelernt', now: hiraNow, goal: 46 },
     { icon: '🈚', label: 'Katakana-Meister', sub: 'Alle 46 Katakana gelernt', now: kataNow, goal: 46 },
-    { icon: '🔥', label: '3-Tage-Serie', sub: 'Drei Tage in Folge gelernt', now: Math.min(stats.streak, 3), goal: 3 },
-    { icon: '🎯', label: '7-Tage-Serie', sub: 'Eine ganze Woche dran', now: Math.min(stats.streak, 7), goal: 7 },
+    { icon: '🔥', label: '3-Tage-Serie', sub: 'Einmal drei Tage in Folge gelernt', now: Math.min(stats.bestStreak, 3), goal: 3 },
+    { icon: '🎯', label: '7-Tage-Serie', sub: 'Einmal eine ganze Woche am Stück dran', now: Math.min(stats.bestStreak, 7), goal: 7 },
     { icon: '🌸', label: 'Wortsammler', sub: '25 Wörter gelernt', now: Math.min(wordsKnown, 25), goal: 25 },
     { icon: '💮', label: 'Wortschatz-Profi', sub: '100 Wörter gelernt', now: Math.min(wordsKnown, 100), goal: 100 },
     { icon: '💬', label: 'Erstes Gespräch', sub: 'Erste Szene gemeistert', now: Math.min(dialogsDone, 1), goal: 1 },
@@ -119,7 +125,7 @@ export default function FortschrittScreen({ onReview }) {
         Fortschritt
       </h2>
 
-      {/* Gesamt-XP / Level / Streak */}
+      {/* Gesamt-XP / Level / aktive Tage – bewusst keine Tage-in-Folge-Zahl */}
       <Card style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-around', textAlign: 'center' }}>
         <div>
           <div style={{ fontSize: 20, fontWeight: 700, color: C.shu }}>{stats.totalXp}</div>
@@ -130,8 +136,12 @@ export default function FortschrittScreen({ onReview }) {
           <div style={{ fontSize: 11, color: C.textMuted }}>Level</div>
         </div>
         <div>
-          <div style={{ fontSize: 20, fontWeight: 700, color: C.matcha }}>{stats.streak} 🔥</div>
-          <div style={{ fontSize: 11, color: C.textMuted }}>Streak</div>
+          <div style={{ fontSize: 20, fontWeight: 700, color: C.matcha }}>{stats.activeWeek}/7</div>
+          <div style={{ fontSize: 11, color: C.textMuted }}>Tage diese Woche</div>
+        </div>
+        <div>
+          <div style={{ fontSize: 20, fontWeight: 700, color: '#8B6914' }}>{stats.activeTotal}</div>
+          <div style={{ fontSize: 11, color: C.textMuted }}>Lerntage gesamt</div>
         </div>
       </Card>
 
@@ -190,7 +200,8 @@ export default function FortschrittScreen({ onReview }) {
         <div style={{ display: 'flex', gap: period === 'jahr' ? 3 : 6, alignItems: 'flex-end', height: 80 }}>
           {buckets.map((d, i) => (
             <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-              <div style={{ width: '100%', background: d.xp > 0 ? C.shu : C.washiDark, borderRadius: '3px 3px 0 0', height: `${Math.round(d.xp / maxXP * 60)}px`, minHeight: d.xp > 0 ? 4 : 2 }} />
+              {d.pause && <span style={{ fontSize: 10, color: C.textMuted, fontStyle: 'italic' }}>Pause</span>}
+              <div style={{ width: '100%', background: d.xp > 0 ? C.shu : d.pause ? 'transparent' : C.washiDark, border: d.pause ? `1px dashed ${C.washiDark}` : 'none', boxSizing: 'border-box', borderRadius: '3px 3px 0 0', height: d.pause ? 10 : `${Math.round(d.xp / maxXP * 60)}px`, minHeight: d.xp > 0 ? 4 : 2 }} />
               <span style={{ fontSize: period === 'jahr' ? 8 : 10, color: C.textMuted }}>{d.label}</span>
             </div>
           ))}
@@ -221,11 +232,12 @@ export default function FortschrittScreen({ onReview }) {
             ))}
             <button onClick={onReview} style={{
               width: '100%', marginTop: 10, padding: '10px 0', borderRadius: 8,
-              border: `1px solid ${due > 0 ? C.shu : C.washiDark}`,
-              background: due > 0 ? `${C.shu}12` : '#fff',
-              color: due > 0 ? C.shu : C.indigo, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+              border: `1px solid ${reviewToday > 0 ? C.shu : C.washiDark}`,
+              background: reviewToday > 0 ? `${C.shu}12` : '#fff',
+              color: reviewToday > 0 ? C.shu : C.indigo, fontSize: 13, fontWeight: 600, cursor: 'pointer',
             }}>
-              {due > 0 ? `${due} fällig – jetzt wiederholen →` : 'Wiederholung öffnen →'}
+              {reviewToday > 0 ? `${cardCount(reviewToday)} für heute – jetzt wiederholen →`
+                : due > 0 ? 'Für heute geschafft – Wiederholung öffnen →' : 'Wiederholung öffnen →'}
             </button>
           </>
         )}

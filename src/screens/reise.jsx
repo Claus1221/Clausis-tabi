@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo, useContext } from 'react'
 import { C, JP } from '../theme.js'
 import { ProgressCtx } from '../state/ProgressContext.js'
-import { computeStats, dueKana, isDue } from '../useProgress.js'
+import { isDue } from '../useProgress.js'
 import { LESSONS } from '../data/kana.js'
 import { WORD_BLOCKS } from '../data/words.js'
 import { KANJI_ORIGIN } from '../data/kanjiOrigin.js'
@@ -13,22 +13,42 @@ import { DIALOGS } from '../data/dialogs.js'
 import { speak, speakItem } from '../lib/speech.js'
 import { srsItemInfo, SRS_RATINGS, shuffled, feedbackColor } from '../lib/srs.js'
 import { chapterSrsKeys, newChapterWords, chapterStarsShown, computeAllChapterStars, shouldTypeSentence, weakChapterList, BRAKE_LIMIT } from '../lib/chapters.js'
-import { learnedItems } from '../lib/learned.js'
+import { reviewSummary, comebackOpenDeck, backlogKeys, strongWorldDueKeys } from '../lib/reviewPlan.js'
+import { comebackState, comebackSteps, nextComebackStep, recapBeats, lastMasteredScene, buildQuickTest, scoreQuickTest, etappeStatusPatch, refreshWorlds, effectiveGoal, quickTestDone, comebackMemoSteps, comebackSceneScaffold } from '../lib/comeback.js'
+import { learningStats } from '../lib/stats.js'
 import { grammarKey, grammarKeys } from '../lib/grammarSrs.js'
 import { renderFuri, furiPlain } from '../lib/furigana.jsx'
 import { sceneTorii, buildBackdrop, roadPath, STATE_PALETTE } from '../lib/scene.jsx'
-import { isNodeDone, pathNodeMeta } from '../lib/path.js'
+import { isNodeDone, pathNodeMeta, stationStates, layoutMap, goalStars, PLAYABLE_STATES, LAYOUT } from '../lib/path.js'
 import { Emoji, Card, Btn, Stars } from '../components/ui.jsx'
 import { DrawCanvas } from '../components/kana.jsx'
 import { KanjiOrigin, StoryLine } from '../components/japanese.jsx'
 import { BuildStep } from '../components/BuildStep.jsx'
+import { WelcomeBack, StoryRecap, QuickTest } from '../components/reise/WelcomeBack.jsx'
 import { LessonPlayer, BlockCourse, GrammarLesson, DialogPlay } from './players.jsx'
 
+// Erledigte Schritte des Willkommens-Ablaufs (Rückblick, Test, Szene), je Rückkehr
+// (comebackAt): dauerhaft im Lernstand (comebackMemo, übersteht einen App-Neustart) und
+// zusätzlich in der Sitzung – das greift sofort und auch, wenn das Speichern scheitert.
+// Die Karten zählen über `lr` im Lernstand, der Abschluss über comebackDone.
+const memoKey = at => `tabi_comeback_${at}`
+function readMemo(at) {
+  if (!at) return {}
+  try { return JSON.parse(sessionStorage.getItem(memoKey(at)) || '{}') || {} } catch (e) { return {} }
+}
+function writeMemo(at, memo) {
+  if (!at) return
+  try { sessionStorage.setItem(memoKey(at), JSON.stringify(memo)) } catch (e) { /* egal */ }
+}
+
 function DailyStrip({ onReview }) {
-  const { progress } = useContext(ProgressCtx)
-  const { streak, xpToday: xp, goal } = computeStats(progress)
-  const learnedAll = learnedItems(progress)
-  const due = dueKana(progress, learnedAll).length
+  const { progress, settings } = useContext(ProgressCtx)
+  // Statt Tage in Folge: aktive Tage der letzten 7 Tage (lib/stats.js, DIDAKTIK „kein
+  // Streak-Druck“). In der Wiedereinstiegswoche ist das XP-Ziel halbiert.
+  const { activeWeek, xpToday: xp, goal: fullGoal } = learningStats(progress)
+  const goal = effectiveGoal(progress, fullGoal)
+  // Dieselbe Zahl wie im Üben-Tab: der Rest des Tagesumfangs (lib/reviewPlan.js).
+  const { due, today } = reviewSummary(progress, settings)
   const pct = Math.min(xp / goal, 1)
 
   return (
@@ -51,15 +71,15 @@ function DailyStrip({ onReview }) {
           </div>
         </div>
         <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          <div style={{ fontSize: 18, fontWeight: 700, color: C.shu, lineHeight: 1 }}>{streak} 🔥</div>
-          <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 8 }}>Streak</div>
-          {due > 0 ? (
+          <div style={{ fontSize: 18, fontWeight: 700, color: C.matcha, lineHeight: 1 }}>{activeWeek}/7</div>
+          <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 8 }}>Tage diese Woche</div>
+          {today > 0 ? (
             <button onClick={onReview} style={{
               background: `${C.shu}14`, border: `1px solid ${C.shu}40`, borderRadius: 999,
               padding: '4px 10px', fontSize: 12, fontWeight: 700, color: C.shu, cursor: 'pointer',
-            }}>{due} fällig →</button>
+            }}>{today} wiederholen →</button>
           ) : (
-            <div style={{ fontSize: 11, color: C.textMuted }}>nichts fällig</div>
+            <div style={{ fontSize: 11, color: C.textMuted }}>{due > 0 ? 'heute geschafft ✓' : 'nichts fällig'}</div>
           )}
         </div>
       </div>
@@ -463,7 +483,7 @@ function BrakeSheet({ chapters, progress, onPractice, onReview, onClose }) {
           </div>
         ))}
         <Btn onClick={() => onPractice(chapters[0])} style={{ width: '100%', margin: '6px 0 10px' }}>🎯 „{chapters[0].title}" üben</Btn>
-        <Btn variant="secondary" onClick={onReview} style={{ width: '100%' }}>Alle fälligen Karten wiederholen</Btn>
+        <Btn variant="secondary" onClick={onReview} style={{ width: '100%' }}>Karten wiederholen</Btn>
       </div>
     </div>
   )
@@ -517,8 +537,8 @@ function StoryJournal({ progress, onClose }) {
   )
 }
 
-export default function ReiseScreen({ onReview }) {
-  const { progress, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, bumpChapterStars, scheduleNew } = useContext(ProgressCtx)
+export default function ReiseScreen({ onReview, onComebackCards }) {
+  const { progress, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, bumpChapterStars, scheduleNew, finishComeback, saveQuickTest, markComebackStep } = useContext(ProgressCtx)
   const [active, setActive] = useState(null)
   const [showStory, setShowStory] = useState(false)
   const [sheet, setSheet] = useState(null)        // angetipptes, bereits erledigtes Kapitel
@@ -526,6 +546,19 @@ export default function ReiseScreen({ onReview }) {
   const [showBrake, setShowBrake] = useState(false) // Kapitel-Bremse-Sheet
   const currentRef = useRef(null)
   const wrapRef = useRef(null)
+  const mapRef = useRef(null)
+  const [mapW, setMapW] = useState(400) // gemessene Kartenbreite: Kulisse wird 1:1 gezeichnet
+
+  // ─ Wiedereinstieg nach einer Pause (lib/comeback.js) ─
+  const cb = comebackState(progress)
+  const [cbMemo, setCbMemo] = useState(() => readMemo(cb.at))
+  useEffect(() => { setCbMemo(readMemo(cb.at)) }, [cb.at])
+  const markStep = step => {
+    setCbMemo(m => { const next = { ...m, [step]: true }; writeMemo(cb.at, next); return next })
+    markComebackStep?.(cb.at, step)
+  }
+  const [cbOverlay, setCbOverlay] = useState(null) // 'test' | 'recap' | 'scene'
+  const [testTasks, setTestTasks] = useState(null)
 
   // Nachzügler-Planung für Grammatik: Themen, die vor der Einführung der
   // Grammatik-Karten gelernt wurden, haben noch keinen Wiederholungs-Eintrag.
@@ -550,13 +583,58 @@ export default function ReiseScreen({ onReview }) {
     try { currentRef.current?.scrollIntoView({ block: 'center' }) } catch (e) { /* egal */ }
   }, [])
 
+  // Kartenbreite messen (auch nach dem Schließen eines Vollbild-Overlays, dann ist die
+  // Karte neu eingehängt). Die Kulisse wird in genau dieser Breite gezeichnet statt einer
+  // festen 400er-Fläche, die auf das Gerät gestreckt würde (Kreise → Ellipsen).
+  useEffect(() => {
+    const el = mapRef.current
+    if (!el) return
+    const measure = () => { const w = Math.round(el.clientWidth); if (w > 0) setMapW(w) }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [active, practice])
+
   const contentNodes = PATH.filter(n => n.type && n.type !== 'goal')
   const doneCount = contentNodes.filter(n => isNodeDone(n, progress)).length
-  const allDone = doneCount === contentNodes.length
-  // Der Gipfel (goal) leuchtet, sobald alles VOR ihm geschafft ist – unabhängig
-  // von Kapiteln, die danach kommen (die Reise geht über den Gipfel hinaus weiter).
-  const goalPos = PATH.findIndex(n => n.type === 'goal')
-  const summitReached = PATH.slice(0, goalPos).filter(n => n.type && n.type !== 'goal').every(n => isNodeDone(n, progress))
+
+  // Ablauf-Schritte, die es für diesen Lernstand gibt, und der nächste offene.
+  // Die Karten gelten als erledigt, sobald das offene Deck des Ablaufs leer ist
+  // (comebackOpenDeck: Kartenzahl und Kana-Grenze zählen über den ganzen Ablauf).
+  // Der Kurz-Test gilt auch nach einem App-Neustart als erledigt (etappeStatusAt).
+  // Gepuffert: solange der Ablauf offen ist, liefe das sonst bei jedem Render.
+  const cbData = useMemo(() => {
+    if (!cb.pending) return null
+    const beats = recapBeats(progress)
+    const lastScene = lastMasteredScene(progress)
+    const hasTest = cb.stage === 'lang' && buildQuickTest(progress, { rng: () => 0 }).length > 0
+    return {
+      beats, lastScene,
+      steps: comebackSteps(cb.stage, { hasRecap: beats.length > 0, hasScene: !!lastScene, hasTest }),
+      cardsOpen: comebackOpenDeck(progress, cb).length,
+      testDone: quickTestDone(progress, cb.at),
+      refresh: refreshWorlds(progress),
+    }
+  }, [progress, cb.pending, cb.at, cb.stage, cb.cards]) // eslint-disable-line
+  const beats = cbData?.beats || []
+  const lastScene = cbData?.lastScene || null
+  const cbSteps = cbData?.steps || []
+  const cardsOpen = cbData?.cardsOpen || 0
+  const cbDone = { ...comebackMemoSteps(progress, cb.at), ...cbMemo, test: !!cbMemo.test || !!cbData?.testDone, cards: cardsOpen === 0 }
+  const cbStep = cb.pending ? nextComebackStep(cbSteps, cbDone) : null
+
+  // ─ Szene des Ablaufs: die zuletzt gemeisterte noch einmal, bevorzugt gesprochen
+  //   (ohne Spracherkennung wie gewohnt antippen), ohne Abschluss-Bonus. Hilfe-Stufe wie
+  //   beim letzten Mal bzw. nach langer Pause eine leichter – nicht schwerer. ─
+  if (cbOverlay === 'scene' && lastScene) {
+    return (
+      <DialogPlay node={lastScene} alreadyDone preferSpeak onComplete={() => {}}
+        scaffoldOverride={comebackSceneScaffold(cb.stage, lastScene.scaffold)}
+        onFinish={() => markStep('scene')} onClose={() => setCbOverlay(null)} />
+    )
+  }
 
   // ─ Aktive Lektion als Vollbild-Overlay (nutzt bestehende Komponenten) ─
   if (active) {
@@ -620,33 +698,11 @@ export default function ReiseScreen({ onReview }) {
   }
 
   // ─ Layout der Karte berechnen ─
-  const R = 30, AMP = 86, CENTER = 160, XPAT = [0, 1, 0, -1]
-  const bands = [], headers = [], laid = []
-  let y = 22, ni = 0, foundCurrent = false
-  let bandStart = null, bandIdx = -1
-  for (const it of PATH) {
-    if (it.world) {
-      if (bandIdx >= 0) bands.push({ top: bandStart, bottom: y, idx: bandIdx })
-      bandIdx++
-      bandStart = y
-      headers.push({ y, world: it.world, sub: it.sub })
-      y += 50
-      continue
-    }
-    const done = isNodeDone(it, progress)
-    let state
-    if (it.type === 'goal') state = summitReached ? 'done' : 'locked'
-    else if (done) state = 'done'          // erledigt = immer „done" (Sterne + antippbar), auch nach der aktuellen Station
-    else if (foundCurrent) state = 'locked'
-    else { state = 'current'; foundCurrent = true }
-
-    const x = CENTER + AMP * XPAT[ni % 4]
-    laid.push({ node: it, state, x, y: y + R })
-    y += 2 * R + 56
-    ni++
-  }
-  if (bandIdx >= 0) bands.push({ top: bandStart, bottom: y, idx: bandIdx })
-  const trackH = y + 60
+  // Zustände (done/current/open/locked …) und Geometrie kommen als reine Funktionen aus
+  // lib/path.js. Der Gipfel (goal) leuchtet, sobald alles VOR ihm geschafft ist.
+  const R = LAYOUT.R
+  const states = stationStates(PATH, progress)
+  const { laid, headers, bands, trackH } = layoutMap(PATH, states)
   const road = roadPath(laid.map(n => [n.x, n.y]))
   const goal = laid.find(n => n.node.type === 'goal')
   const current = laid.find(n => n.state === 'current')   // nächste offene Station
@@ -659,40 +715,34 @@ export default function ReiseScreen({ onReview }) {
   const braked = current?.node.type === 'chapter' && weakChapters.length >= BRAKE_LIMIT
 
   // Sterne für Ziel-Knoten (z. B. Gipfel): gerundeter Schnitt der Kapitel-Sterne im
-  // Pfad-Abschnitt bis zu diesem Ziel (ab Reisebeginn bzw. dem vorigen Ziel) – spiegelt,
-  // wie gut die Reise bis dahin sitzt. Funktioniert auch bei mehreren Zielen.
-  const goalStarsById = {}
-  let segChapters = []
-  PATH.forEach(n => {
-    if (n.type === 'chapter') segChapters.push(n.id)
-    else if (n.type === 'goal') {
-      const vals = segChapters.map(id => chapterStarsShown(CHAPTER_BY_ID[id], progress)).filter(v => v > 0)
-      goalStarsById[n.id] = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0
-      segChapters = []
-    }
-  })
+  // Pfad-Abschnitt bis zu diesem Ziel – spiegelt, wie gut die Reise bis dahin sitzt.
+  const goalStarsById = goalStars(PATH, id => chapterStarsShown(CHAPTER_BY_ID[id], progress))
 
-  // Parallax-Hintergrund je Welt-Band: Land (Ankunft) → Berge (Natur/Aufstieg) →
-  // Stadt (Tokyo) → Freunde-Arc (Stadt/Land/Garten im Wechsel) → Abschied (Land).
-  // Reihenfolge folgt PATH-Welt-Index; bei neuen Welten hier ergänzen (Default „mountain").
-  const BAND_THEMES = [
-    'country', 'country', 'mountain', 'mountain', 'mountain', 'mountain', // Ankunft → Fuji
-    'city', 'city', 'city', 'garden', 'city',                             // Tokyo 一〜五
-    'garden', 'city', 'country', 'city', 'city', 'garden',                // 友達 一〜六
-    'country',                                                            // さよなら (Abschied)
-  ]
-  const backdropH = trackH + 80
-  const bandsForBackdrop = bands.map((b, i) => ({
+  // Kulisse je Welt-Band: das `theme` steht direkt am Welt-Eintrag in data/path.js.
+  const backdropH = trackH
+  const backdrop = buildBackdrop(bands.map((b, i) => ({
     ...b,
     top: i === 0 ? 0 : b.top,
     bottom: i === bands.length - 1 ? backdropH : b.bottom,
-    theme: BAND_THEMES[b.idx] || 'mountain',
-  }))
-  const backdrop = buildBackdrop(bandsForBackdrop)
+  })), mapW)
 
   return (
     <div ref={wrapRef} style={{ paddingBottom: 8 }}>
       {showStory && <StoryJournal progress={progress} onClose={() => setShowStory(false)} />}
+      {cbOverlay === 'recap' && (
+        <StoryRecap beats={beats} onClose={() => setCbOverlay(null)}
+          onDone={() => { markStep('recap'); setCbOverlay(null) }} />
+      )}
+      {cbOverlay === 'test' && testTasks && (
+        <QuickTest tasks={testTasks}
+          onClose={() => { markStep('test'); setCbOverlay(null) }}
+          onDone={results => {
+            const scores = scoreQuickTest(testTasks, results)
+            const strong = scores.filter(x => x.status === 'sicher').map(x => x.key)
+            saveQuickTest(etappeStatusPatch(scores), strongWorldDueKeys(progress, strong))
+            markStep('test'); setCbOverlay(null)
+          }} />
+      )}
       {showBrake && (
         <BrakeSheet chapters={weakChapters} progress={progress}
           onPractice={(c) => { setPractice(c); setShowBrake(false) }}
@@ -718,8 +768,24 @@ export default function ReiseScreen({ onReview }) {
           EIN Weg durch alles: Schrift, Wörter, Grammatik, Geschichte und echte Gespräche – Station für Station.
         </p>
 
-        {/* Tagesstatus — eingebettet aus dem früheren „Heute"-Tab */}
-        <DailyStrip onReview={onReview} />
+        {/* Nach einer Pause: Willkommens-Karte statt Tageskopf (keine Fällig-Gesamtzahl) –
+            sonst der Tagesstatus, eingebettet aus dem früheren „Heute"-Tab */}
+        {cb.pending ? (
+          <WelcomeBack state={cb} steps={cbSteps} step={cbStep} doneSteps={cbDone} scene={lastScene}
+            cardsOpen={cardsOpen}
+            backlogCount={cbStep === 'finish' ? backlogKeys(progress).length : 0}
+            refresh={cbData?.refresh || []}
+            onTest={() => { setTestTasks(buildQuickTest(progress)); setCbOverlay('test') }}
+            onSkipTest={() => markStep('test')}
+            onRecap={() => setCbOverlay('recap')}
+            onCards={onComebackCards}
+            onScene={() => setCbOverlay('scene')}
+            onSkipScene={() => markStep('scene')}
+            onFinish={() => finishComeback(backlogKeys(progress))}
+            onPractice={id => setPractice(CHAPTER_BY_ID[id])} />
+        ) : (
+          <DailyStrip onReview={onReview} />
+        )}
 
         {/* Direkt an der nächsten offenen Station weitermachen – oder erst festigen */}
         {current ? (braked ? (
@@ -727,7 +793,8 @@ export default function ReiseScreen({ onReview }) {
             🎯 Erst festigen: {weakChapters.length} Kapitel unter 2 ⭐ →
           </Btn>
         ) : (
-          <Btn onClick={() => setActive(current.node)} style={{ width: '100%', marginBottom: 12 }}>
+          // Während des Willkommens-Ablaufs nur zurückgenommener Zweitknopf – aber nie gesperrt.
+          <Btn onClick={() => setActive(current.node)} variant={cb.pending ? 'ghost' : 'primary'} style={{ width: '100%', marginBottom: 12 }}>
             Weiter: {pathNodeMeta(current.node).label} →
           </Btn>
         )) : (
@@ -753,10 +820,11 @@ export default function ReiseScreen({ onReview }) {
       </div>
 
       {/* Karte */}
-      <div style={{ position: 'relative', width: '100%', height: trackH, overflow: 'hidden' }}>
-        {/* Durchgängiger Parallax-Hintergrund */}
-        <div aria-hidden="true" style={{ position: 'absolute', top: -40, left: 0, right: 0, height: backdropH, zIndex: 0 }}>
-          <svg width="100%" height={backdropH} viewBox={`0 0 400 ${backdropH}`} preserveAspectRatio="none" style={{ display: 'block' }}>
+      <div ref={mapRef} style={{ position: 'relative', width: '100%', height: trackH, overflow: 'hidden' }}>
+        {/* Durchgängige Kulisse, 1:1 zur Spur (kein Versatz, keine Streckung; bis zur
+            ersten Messung schneidet 'slice' zu statt zu verzerren) */}
+        <div aria-hidden="true" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: backdropH, zIndex: 0 }}>
+          <svg width="100%" height={backdropH} viewBox={`0 0 ${mapW} ${backdropH}`} preserveAspectRatio="xMidYMin slice" style={{ display: 'block' }}>
             {backdrop}
           </svg>
         </div>
@@ -792,7 +860,8 @@ export default function ReiseScreen({ onReview }) {
           {laid.map((n, i) => {
             const meta = pathNodeMeta(n.node)
             const [bg, edge] = STATE_PALETTE[n.state]
-            const locked = n.state === 'locked'
+            const locked = !PLAYABLE_STATES.has(n.state)
+            const catchUp = n.state === 'open' || n.state === 'waived' // nachholbar, sperrt nichts
             const isGoal = n.node.type === 'goal'
             const Rr = isGoal ? 34 : R
             // Abgeschlossene Kapitel öffnen ein Info-Sheet (Sterne + Übung + erneut erleben),
@@ -818,7 +887,7 @@ export default function ReiseScreen({ onReview }) {
                     boxShadow: n.state === 'current' ? `0 0 0 6px ${C.shu}28` : 'none',
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0,
                   }}>
-                  <span style={{ fontFamily: JP, fontSize: isGoal ? 30 : 24, color: locked ? C.textMuted : '#fff', lineHeight: 1 }}>
+                  <span style={{ fontFamily: JP, fontSize: isGoal ? 30 : 24, color: locked ? C.textMuted : catchUp ? C.sumi : '#fff', lineHeight: 1 }}>
                     {locked ? '🔒' : meta.face}
                   </span>
                   {n.state === 'done' && (
@@ -834,6 +903,13 @@ export default function ReiseScreen({ onReview }) {
                   <div style={{ marginTop: 3 }}>
                     <span style={{ display: 'inline-block', background: 'rgba(239,235,224,0.85)', borderRadius: 8, padding: '1px 5px' }}>
                       <Stars count={stars} size={11} />
+                    </span>
+                  </div>
+                )}
+                {catchUp && (
+                  <div style={{ marginTop: 2 }}>
+                    <span style={{ background: '#C9A040', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 9px', borderRadius: 10 }}>
+                      {n.state === 'waived' ? 'STEMPEL' : 'NEU'}
                     </span>
                   </div>
                 )}

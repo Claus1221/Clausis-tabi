@@ -24,6 +24,14 @@ export const DEFAULT_PROGRESS = deepFreeze({
   history: {},             // { 'YYYY-MM-DD': { kana, words, grammar, chapters, scenes } } → Wochen-Rückblick
   srs: {},                 // { '山': { ease, interval, reps, due } }  → Wiederholungsplan
   settings: {},            // Nutzer-Einstellungen (s. SETTINGS_DEFAULTS)
+  // Wiedereinstieg (lib/comeback.js) – alles optional, alte Clients ignorieren es:
+  lastActive: null,        // 'YYYY-MM-DD' des letzten Lerntags (XP, Bewertung, Abschluss)
+  comebackAt: null,        // 'YYYY-MM-DD': Tag, an dem eine Rückkehr nach ≥ 4 Tagen erkannt wurde
+  comebackDone: null,      // 'YYYY-MM-DD': Willkommens-Ablauf dieser Rückkehr abgeschlossen
+  etappeStatus: {},        // { [Welt/Etappe]: 'auffrischen' | 'ok' | 'sicher' } aus dem Kurz-Test
+  etappeStatusAt: null,    // 'YYYY-MM-DD': Tag des letzten Kurz-Tests (Schritt erledigt, Status gilt)
+  etappeStatusKeys: null,  // ['Welt', …]: im letzten Kurz-Test geprüfte Welten (nur deren Status gilt)
+  comebackMemo: null,      // { at: 'YYYY-MM-DD', steps: ['recap', 'scene', …] }: erledigte Ablauf-Schritte
 })
 
 // Das Objekt, das reset() schreibt: jedes Lernstand-Feld leer, nur die
@@ -62,7 +70,9 @@ export const SETTINGS_DEFAULTS = {
   dailyGoal: DAILY_GOAL,  // XP-Tagesziel
   roundSize: 12,          // Aufgaben pro Übungsrunde
   freeSize: 20,           // Karten je Fleiß-Session
-  standardReview: 'mix',  // was „Wiederholen" startet: 'mix' | 'srs'
+  standardReview: 'mix',  // veraltet: wird nicht mehr gelesen (alle Einstiege starten lib/reviewPlan.js), bleibt nur gespeichert
+  // Tagesumfang der Wiederholung ('klein' | 'mittel' | 'gross' = 15/30/45 Karten) steht
+  // als settings.dailySize; fehlt er, leitet lib/reviewPlan.js: dailySizeOf ihn aus dailyGoal ab.
   audioOnlyDialogs: false, // Gesprächs-Szenen: NPC-Zeile erst als Text nach der Antwort (echtes Hörverstehen)
   speakDialogs: false,     // Gesprächs-Szenen: Antwort sprechen statt antippen (Spracherkennung, Chrome/Android)
   // Freies KI-Gespräch: wie viel Text mitläuft. 'gestuetzt' = japanische Zeile
@@ -94,6 +104,11 @@ function dateWithOffset(offset) {
 }
 export function addDays(n) {
   return localDate(dateWithOffset(n))
+}
+// Tages-String `n` Tage nach dem Tag `day` ('YYYY-MM-DD'), unabhängig von der Uhrzeit.
+export function dayPlus(day, n) {
+  const [y, m, d] = String(day).slice(0, 10).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
 }
 
 // Lokaler Zeitstempel 'YYYY-MM-DDTHH:mm' – für untertägige Fälligkeiten.
@@ -165,11 +180,14 @@ export function sm2(prev, quality) {
   return { ease: Math.round(ease * 100) / 100, interval, reps, due }
 }
 
-// Welche der gelernten Kana sind jetzt fällig (oder neu/noch nie wiederholt)?
-export function dueKana(progress, learnedKana) {
+// Welche der gelernten Karten (`learned`, z. B. aus lib/learned.js) sind jetzt
+// fällig (oder neu/noch nie wiederholt)?
+export function dueItems(progress, learned) {
   const srs = progress.srs || {}
-  return learnedKana.filter(k => isDue(srs[k]))
+  return learned.filter(k => isDue(srs[k]))
 }
+// Alter Name aus der Zeit, als nur Kana wiederholt wurden – bleibt als Alias.
+export const dueKana = dueItems
 
 // ─── Abgeleitete Statistiken aus dem gespeicherten Fortschritt ────────────────
 export function computeStats(progress) {
@@ -191,6 +209,45 @@ export function computeStats(progress) {
 
   const goal = progress.settings?.dailyGoal ?? DAILY_GOAL
   return { xpToday, totalXp, level, streak, goal }
+}
+
+// ─── Rückstand glätten / staffeln (Wiedereinstieg) ───────────────────────────
+// Nach einer Pause werden die fälligen Karten, die nicht in der Auffrischung dran
+// waren, in Prioritäts-Reihenfolge (`keys`, z. B. lib/reviewPlan.js: backlogKeys) auf
+// die nächsten Tage verteilt: due = heute + 1 + floor(i / 15), höchstens + 14 (bei mehr
+// als 210 Karten entsprechend mehr pro Tag, siehe backlogPerDay). Karten
+// werden nur nach HINTEN verschoben, nie nach vorn; nur `due` ändert sich (Deep-Merge
+// lässt ease/interval/reps/Notiz unberührt).
+export const BACKLOG_PER_DAY = 15
+export const BACKLOG_MAX_DAYS = 14
+// Karte ohne Eintrag bekommt einen vollständigen Start-Eintrag, sonst nur `due`.
+function duePatch(entry, due) {
+  if (entry?.due && String(entry.due).slice(0, 10) >= due) return null
+  return entry && entry.due != null ? { due } : { ease: entry?.ease ?? 2.5, interval: entry?.interval ?? 0, reps: entry?.reps ?? 0, due }
+}
+// Mehr als 14 × 15 Karten: gleichmäßig auf die 14 Tage statt alles Übrige auf den letzten.
+export const backlogPerDay = n => Math.max(BACKLOG_PER_DAY, Math.ceil((n || 0) / BACKLOG_MAX_DAYS))
+// Über wie viele Tage verteilt spreadBacklogPatch n Karten (= größte Verschiebung)?
+export const backlogSpreadDays = n => (n > 0 ? Math.min(BACKLOG_MAX_DAYS, Math.ceil(n / backlogPerDay(n))) : 0)
+export function spreadBacklogPatch(srs, keys, today = localDate()) {
+  const patch = {}
+  const perDay = backlogPerDay((keys || []).length)
+  ;(keys || []).forEach((k, i) => {
+    const p = duePatch((srs || {})[k], dayPlus(today, Math.min(BACKLOG_MAX_DAYS, 1 + Math.floor(i / perDay))))
+    if (p) patch[k] = p
+  })
+  return patch
+}
+// Nach dem Kurz-Test: überfällige Karten einer sicher sitzenden Etappe ohne
+// Einzelabfrage auf heute + 3 … 10 Tage staffeln. Die Intervalle bleiben, Erfolg
+// wird also nicht bestraft; auch hier nur nach hinten.
+export function staggerPatch(srs, keys, today = localDate()) {
+  const patch = {}
+  ;(keys || []).forEach((k, i) => {
+    const p = duePatch((srs || {})[k], dayPlus(today, 3 + (i % 8)))
+    if (p) patch[k] = p
+  })
+  return patch
 }
 
 // Hat Firestore den Zugriff verweigert? Das passiert, wenn der Admin jemanden
@@ -267,7 +324,7 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
   const awardXp = async (amount) => {
     const L = latest.current
     if (!L.uid || !db || !amount) return
-    await safeWrite({ xpByDate: { [localDate()]: increment(amount) } }, { merge: true })
+    await safeWrite({ xpByDate: { [localDate()]: increment(amount) }, lastActive: localDate() }, { merge: true })
   }
 
   // Tages-Journal für den Wochen-Rückblick: kleine Zähler je Datum (z. B.
@@ -284,7 +341,7 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     const L = latest.current
     if (!L.uid || !db) return
     await safeWrite(
-      { completedLessons: arrayUnion(id), xpByDate: { [localDate()]: increment(xp) }, ...histPatch(stats) },
+      { completedLessons: arrayUnion(id), xpByDate: { [localDate()]: increment(xp) }, lastActive: localDate(), ...histPatch(stats) },
       { merge: true },
     )
   }
@@ -294,7 +351,7 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     const L = latest.current
     if (!L.uid || !db) return
     await safeWrite(
-      { completedWordBlocks: arrayUnion(blockId), xpByDate: { [localDate()]: increment(xp) }, ...histPatch(stats) },
+      { completedWordBlocks: arrayUnion(blockId), xpByDate: { [localDate()]: increment(xp) }, lastActive: localDate(), ...histPatch(stats) },
       { merge: true },
     )
   }
@@ -304,7 +361,7 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     const L = latest.current
     if (!L.uid || !db) return
     await safeWrite(
-      { completedGrammar: arrayUnion(grammarId), xpByDate: { [localDate()]: increment(xp) }, ...histPatch(stats) },
+      { completedGrammar: arrayUnion(grammarId), xpByDate: { [localDate()]: increment(xp) }, lastActive: localDate(), ...histPatch(stats) },
       { merge: true },
     )
   }
@@ -314,7 +371,7 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     const L = latest.current
     if (!L.uid || !db) return
     await safeWrite(
-      { completedChapters: arrayUnion(chapterId), xpByDate: { [localDate()]: increment(xp) }, ...histPatch(stats) },
+      { completedChapters: arrayUnion(chapterId), xpByDate: { [localDate()]: increment(xp) }, lastActive: localDate(), ...histPatch(stats) },
       { merge: true },
     )
   }
@@ -324,7 +381,7 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     const L = latest.current
     if (!L.uid || !db) return
     await safeWrite(
-      { completedDialogs: arrayUnion(dialogId), xpByDate: { [localDate()]: increment(xp) }, ...histPatch(stats) },
+      { completedDialogs: arrayUnion(dialogId), xpByDate: { [localDate()]: increment(xp) }, lastActive: localDate(), ...histPatch(stats) },
       { merge: true },
     )
   }
@@ -335,7 +392,7 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     const L = latest.current
     if (!L.uid || !db) return
     await safeWrite(
-      { completedTalks: arrayUnion(talkId), xpByDate: { [localDate()]: increment(xp) }, ...histPatch(stats) },
+      { completedTalks: arrayUnion(talkId), xpByDate: { [localDate()]: increment(xp) }, lastActive: localDate(), ...histPatch(stats) },
       { merge: true },
     )
   }
@@ -364,8 +421,10 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
   const reviewCard = async (key, quality) => {
     const L = latest.current
     if (!L.canCompute || !L.uid || !db) return
-    const next = sm2((L.progress.srs || {})[key], quality)
-    await safeWrite({ srs: { [key]: next } }, { merge: true })
+    // lr = Tag der letzten Bewertung (optional; zählt gegen den Tagesumfang der
+    // Wiederholung, lib/reviewPlan.js). Alte Clients ignorieren das Feld.
+    const next = { ...sm2((L.progress.srs || {})[key], quality), lr: localDate() }
+    await safeWrite({ srs: { [key]: next }, lastActive: localDate() }, { merge: true })
   }
 
   // Neu gelernte Items in den Wiederholungsplan aufnehmen: Fälligkeit in der
@@ -410,6 +469,59 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     await safeWrite({ srs: { [key]: { note: (note || '').trim() } } }, { merge: true })
   }
 
+  // ─ Wiedereinstieg (lib/comeback.js) ─
+  // Rückkehr erkannt: Tag merken, damit Stufe, Ablauf und Wiedereinstiegswoche über
+  // mehrere Tage stabil bleiben. Idempotent (schreibt nur, wenn sich etwas ändert).
+  const startComeback = async () => {
+    const L = latest.current
+    if (!L.canCompute || !L.uid || !db) return
+    const today = localDate()
+    if (L.progress.comebackAt === today) return
+    await safeWrite({ comebackAt: today }, { merge: true })
+  }
+
+  // Willkommens-Ablauf abgeschlossen: comebackDone und der geglättete Rückstand
+  // (`backlog` = fällige Schlüssel in Prioritäts-Reihenfolge) in EINEM Schreibvorgang.
+  const finishComeback = async (backlog = []) => {
+    const L = latest.current
+    if (!L.canCompute || !L.uid || !db) return
+    const today = localDate()
+    const srs = spreadBacklogPatch(L.progress.srs || {}, backlog, today)
+    await safeWrite({ comebackDone: today, lastActive: today, ...(Object.keys(srs).length ? { srs } : {}) }, { merge: true })
+  }
+
+  // Ergebnis des Kurz-Tests: Etappen-Status setzen und die überfälligen Karten sicher
+  // sitzender Etappen (`strongKeys`) staffeln – ein Schreibvorgang.
+  const saveQuickTest = async (statusPatch = {}, strongKeys = []) => {
+    const L = latest.current
+    if (!L.canCompute || !L.uid || !db) return
+    const srs = staggerPatch(L.progress.srs || {}, strongKeys)
+    const patch = {}
+    // etappeStatus wird per Deep-Merge geschrieben, Welten früherer Tests bleiben also in
+    // der Map. etappeStatusKeys (Array → wird beim Merge ersetzt) sagt, welche diesmal galten.
+    if (Object.keys(statusPatch).length) {
+      patch.etappeStatus = statusPatch
+      patch.etappeStatusAt = localDate()
+      patch.etappeStatusKeys = Object.keys(statusPatch)
+    }
+    if (Object.keys(srs).length) patch.srs = srs
+    if (!Object.keys(patch).length) return
+    await safeWrite(patch, { merge: true })
+  }
+
+  // Erledigten (oder übersprungenen) Schritt des Willkommens-Ablaufs merken, damit er
+  // auch nach einem App-Neustart erledigt bleibt. `at` = comebackAt der laufenden
+  // Rückkehr; ein Memo einer früheren Rückkehr wird ersetzt (steps ist ein Array und
+  // wird beim Merge komplett überschrieben).
+  const markComebackStep = async (at, step) => {
+    const L = latest.current
+    if (!L.canCompute || !L.uid || !db || !at || !step) return
+    const memo = L.progress.comebackMemo
+    const prev = memo && memo.at === at && Array.isArray(memo.steps) ? memo.steps : []
+    if (prev.includes(step)) return
+    await safeWrite({ comebackMemo: { at, steps: [...prev, step] } }, { merge: true })
+  }
+
   // Einstellungen (teil-)speichern. Merge lässt unveränderte Werte unberührt.
   const saveSettings = async (patch) => {
     const L = latest.current
@@ -425,5 +537,5 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     await safeWrite(emptyProgress(L.progress.settings || {}))
   }
 
-  return { progress, loading, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, reset }
+  return { progress, loading, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset }
 }

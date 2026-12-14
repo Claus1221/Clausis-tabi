@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo, useContext } from 'react'
 import { C, JP } from '../theme.js'
 import { ProgressCtx } from '../state/ProgressContext.js'
-import { dueKana } from '../useProgress.js'
+import { dueItems } from '../useProgress.js'
 import { KANA_DATA } from '../data/kana.js'
 import { KANJI_ORIGIN } from '../data/kanjiOrigin.js'
 import { GRAMMAR, GRAMMAR_GLYPH } from '../data/grammar.js'
@@ -16,6 +16,9 @@ import { dialogGate } from '../lib/dialog.js'
 import { talkForScene, talkGate, grammarTalk } from '../lib/talk.js'
 import { MIX_LABEL, buildMixTasks } from '../lib/mix.js'
 import { learnedItems } from '../lib/learned.js'
+import { buildReviewDeck, todayDeck, reviewSummary, cardCount, moreCount, MORE_CARDS, comebackOpenDeck } from '../lib/reviewPlan.js'
+import { comebackState } from '../lib/comeback.js'
+import { startSession, rateCard, currentCard, isFinished, addCards } from '../lib/reviewSession.js'
 import { pickDrill } from '../lib/grammarSrs.js'
 import { Emoji, Card, Btn } from '../components/ui.jsx'
 import { CardNote, KanjiOrigin, TappableJp } from '../components/japanese.jsx'
@@ -25,111 +28,170 @@ import { GrammarDrill } from '../components/grammarDrill.jsx'
 import { DialogPlay } from './players.jsx'
 import TalkPlay from './talk.jsx'
 
-// Spaced-Repetition-Quiz. Modus 'due' = heute fällige Karten; 'free' = Fleiß-
-// Übung über ALLE gelernten Karten (begrenzte Session), auch wenn nichts fällig
-// ist. Nur wirklich fällige Karten verschieben dabei den Wiederholungsplan.
-function SRSQuiz({ onClose, initialMode = 'due' }) {
+// Die eine Wiederholung (Modus 'due') bzw. Fleiß (Modus 'free'). 'due' = das
+// gedeckelte, priorisierte Deck aus lib/reviewPlan.js – alle Wiederholen-Einstiege
+// der App landen hier. 'free' = Fleiß-Übung über ALLE gelernten Karten (begrenzte
+// Session), auch wenn nichts fällig ist. Die Sitzungsregeln (Nochmal ans Ende, je
+// Karte höchstens eine Bewertung, nur fällige Karten bewegen den Plan) stehen
+// getestet in lib/reviewSession.js.
+// extra: Einstieg über „N weitere“ (Tagesumfang erledigt) – ist das Tagesdeck leer,
+// startet die Sitzung direkt mit den nächsten MORE_CARDS fälligen Karten.
+// comeback: Auffrischungs-Karten des Willkommens-Ablaufs (lib/comeback.js) – das Deck
+// kommt aus comebackOpenDeck (noch offene Karten und Kana-Plätze des Ablaufs); danach
+// führt „Weiter“ zurück zur Reise, wo der Ablauf weitergeht.
+function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeback = false }) {
   const { progress, awardXp, reviewCard, settings } = useContext(ProgressCtx)
 
   const learned = learnedItems(progress)
-  // Welche Karten sind WIRKLICH heute fällig? Nur diese verschieben den Plan.
-  const [dueSet, setDueSet] = useState(() => new Set(dueKana(progress, learned)))
 
-  // Stapel je nach Modus bauen und mischen, damit nicht immer dasselbe Schema
-  // (a, e, i, o, u …) abgefragt wird – sonst lernt man die Reihenfolge.
-  const buildDeck = (m) => {
-    const pool = m === 'free' ? learned : [...dueSet]
-    const d = shuffled(pool)
-    return m === 'free' ? d.slice(0, settings.freeSize) : d
-  }
+  // Fleiß: gemischt, damit nicht immer dasselbe Schema (a, e, i, o, u …) abgefragt
+  // wird. Wiederholung: Reihenfolge nach Nutzen, so wie buildReviewDeck sie liefert.
+  const freeDeck = () => shuffled(learned).slice(0, settings.freeSize)
 
-  const [mode, setMode] = useState(initialMode)
-  const [deck, setDeck] = useState(() => buildDeck(initialMode))
-  const [queue, setQueue] = useState(deck)   // Arbeits-Warteschlange (kann wachsen)
+  const [round, setRound] = useState(() => {
+    if (initialMode === 'free') {
+      const due = dueItems(progress, learned)
+      return { mode: 'free', s: startSession(freeDeck(), due) }
+    }
+    let deck
+    if (comeback) {
+      deck = comebackOpenDeck(progress, comebackState(progress))
+    } else {
+      deck = todayDeck(progress, settings)
+      if (extra && deck.length === 0) deck = buildReviewDeck(progress, { limit: MORE_CARDS })
+    }
+    return { mode: 'due', s: startSession(deck, deck) }
+  })
   const [flipped, setFlipped] = useState(false)
-  const [passed, setPassed] = useState(0)    // endgültig gekonnte Karten
-  const [lapses, setLapses] = useState(0)    // wie oft „Nochmal"
-  const [repeats, setRepeats] = useState(() => new Set()) // welche Karten schon mal daneben
+  const { mode, s: session } = round
+  // Jüngster Sitzungsstand, schon bevor neu gerendert ist: zwei Tipps im selben
+  // Render-Durchgang sähen sonst beide denselben Stand und schrieben doppelt.
+  const liveRef = useRef(session)
+  const seenRound = useRef(round)
+  if (seenRound.current !== round) { seenRound.current = round; liveRef.current = session }
 
-  // Eine Fleiß-Session über alle gelernten Karten starten – auch wenn nichts fällig ist.
+  const { passed, lapses, repeats, total } = session
+  const item = currentCard(session)
+
+  // Eine Fleiß-Session über alle gelernten Karten – auch wenn nichts fällig ist.
+  // Noch nicht bewertete fällige Karten der Wiederholung zählen weiter als fällig.
   const startFree = () => {
-    const d = buildDeck('free')
-    setMode('free'); setDeck(d); setQueue(d)
-    setPassed(0); setLapses(0); setRepeats(new Set()); setFlipped(false)
+    const rated = new Set(session.rated)
+    setRound({ mode: 'free', s: startSession(freeDeck(), dueItems(progress, learned).filter(k => !rated.has(k))) })
+    setFlipped(false)
+  }
+  // „10 weitere“: die nächsten fälligen Karten nach Priorität, ohne die schon bewerteten.
+  // Nur auf den End- und Leer-Ansichten der Wiederholung gebraucht – nicht bei
+  // jedem Aufdecken und nie im Fleiß-Modus.
+  const needMore = mode === 'due' && !comeback && (total === 0 || isFinished(session))
+  const more = useMemo(
+    () => needMore ? buildReviewDeck(progress, { limit: MORE_CARDS, exclude: session.rated }) : [],
+    [needMore, progress, session.rated])
+  const addMore = () => {
+    setRound(r => ({ ...r, s: addCards(r.s, more, more) }))
+    setFlipped(false)
   }
 
-  // Leerer Stapel: nichts fällig – oder im Fleiß-Modus noch nichts gelernt.
-  if (deck.length === 0) {
-    const canFree = mode !== 'free' && learned.length > 0
+  // Leerer Stapel: nichts fällig, Tagesumfang schon geschafft – oder im Fleiß-Modus
+  // noch nichts gelernt.
+  if (total === 0 && comeback) {
     return (
       <div style={{ padding: 24, textAlign: 'center' }}>
-        <div style={{ fontSize: 48, marginBottom: 12 }}>🌿</div>
-        <h3 style={{ fontSize: 18, marginBottom: 8 }}>
-          {mode === 'free' ? 'Noch nichts zu üben' : 'Nichts fällig'}
-        </h3>
-        <p style={{ color: C.textMuted, marginBottom: 16 }}>
-          {mode === 'free'
-            ? 'Lerne erst ein paar Kana oder Wörter auf der Reise – dann kannst du hier nach Lust und Laune üben.'
-            : 'Aktuell sind keine Wiederholungen fällig. Du kannst trotzdem zur Übung alle gelernten Karten durchgehen.'}
-        </p>
-        {canFree && <Btn onClick={startFree} style={{ width: '100%', marginBottom: 8 }}>🔥 Trotzdem üben</Btn>}
-        <Btn onClick={onClose} variant={canFree ? 'ghost' : 'primary'} style={{ width: '100%' }}>Zurück</Btn>
+        <div style={{ fontSize: 48, marginBottom: 12 }}>✅</div>
+        <h3 style={{ fontSize: 18, marginBottom: 8 }}>Auffrischung erledigt</h3>
+        <p style={{ color: C.textMuted, marginBottom: 16, lineHeight: 1.5 }}>Für den Wiedereinstieg ist keine Karte mehr offen.</p>
+        {onJourney && <Btn onClick={onJourney} style={{ width: '100%', marginBottom: 8 }}>Weiter zum Wiedereinstieg →</Btn>}
+        <Btn onClick={onClose} variant="ghost" style={{ width: '100%' }}>Zurück</Btn>
       </div>
     )
   }
 
-  if (queue.length === 0) {
-    const canMore = learned.length > 0
+  if (total === 0) {
+    const canFree = mode !== 'free' && learned.length > 0
+    const doneForToday = mode === 'due' && more.length > 0
+    return (
+      <div style={{ padding: 24, textAlign: 'center' }}>
+        <div style={{ fontSize: 48, marginBottom: 12 }}>{doneForToday ? '✅' : '🌿'}</div>
+        <h3 style={{ fontSize: 18, marginBottom: 8 }}>
+          {mode === 'free' ? 'Noch nichts zu üben' : doneForToday ? 'Für heute geschafft' : 'Nichts fällig'}
+        </h3>
+        <p style={{ color: C.textMuted, marginBottom: 16, lineHeight: 1.5 }}>
+          {mode === 'free'
+            ? 'Lerne erst ein paar Kana oder Wörter auf der Reise – dann kannst du hier nach Lust und Laune üben.'
+            : doneForToday
+              ? `Dein Tagesumfang (${reviewSummary(progress, settings).limit} Karten) ist erledigt. Der Rest wartet bis morgen – oder du machst noch ein paar.`
+              : 'Aktuell sind keine Wiederholungen fällig. Du kannst trotzdem zur Übung alle gelernten Karten durchgehen.'}
+        </p>
+        {doneForToday && <Btn onClick={addMore} style={{ width: '100%', marginBottom: 8 }}>{moreCount(more.length)}</Btn>}
+        {onJourney && mode === 'due' && <Btn onClick={onJourney} variant={doneForToday ? 'secondary' : 'primary'} style={{ width: '100%', marginBottom: 8 }}>Weiter auf der Reise →</Btn>}
+        {canFree && !doneForToday && <Btn onClick={startFree} variant="secondary" style={{ width: '100%', marginBottom: 8 }}>🔥 Trotzdem üben</Btn>}
+        <Btn onClick={onClose} variant="ghost" style={{ width: '100%' }}>Zurück</Btn>
+      </div>
+    )
+  }
+
+  if (isFinished(session) && comeback) {
+    return (
+      <div style={{ padding: 24, textAlign: 'center' }}>
+        <div style={{ fontSize: 48, marginBottom: 12 }}>🌱</div>
+        <h3 style={{ fontSize: 18, marginBottom: 8 }}>Aufgefrischt!</h3>
+        <p style={{ color: C.textMuted, marginBottom: 16 }}>
+          {cardCount(passed)} · +{passed * XP_PER_CARD} XP
+          {lapses > 0 && ` · ${lapses}× wiederholt`}
+        </p>
+        {onJourney && <Btn onClick={onJourney} style={{ width: '100%', marginBottom: 8 }}>Weiter zum Wiedereinstieg →</Btn>}
+        <Btn onClick={onClose} variant="ghost" style={{ width: '100%' }}>Fertig</Btn>
+      </div>
+    )
+  }
+
+  if (isFinished(session)) {
+    const canMore = mode === 'due' && more.length > 0
     return (
       <div style={{ padding: 24, textAlign: 'center' }}>
         <div style={{ fontSize: 48, marginBottom: 12 }}>{mode === 'free' ? '🔥' : '✅'}</div>
         <h3 style={{ fontSize: 18, marginBottom: 8 }}>
-          {mode === 'free' ? 'Fleiß-Session geschafft!' : 'Alle fälligen Karten gemeistert!'}
+          {mode === 'free' ? 'Fleiß-Session geschafft!' : 'Für heute geschafft!'}
         </h3>
         <p style={{ color: C.textMuted, marginBottom: 16 }}>
-          {passed} Karten · +{passed * XP_PER_CARD} XP
+          {cardCount(passed)} · +{passed * XP_PER_CARD} XP
           {lapses > 0 && ` · ${lapses}× wiederholt`}
         </p>
-        {canMore && (
-          <Btn onClick={startFree} style={{ width: '100%', marginBottom: 8 }}>
-            🔥 {mode === 'free' ? 'Noch eine Runde' : 'Weiter üben (Fleiß)'}
-          </Btn>
+        {canMore && <Btn onClick={addMore} style={{ width: '100%', marginBottom: 8 }}>{moreCount(more.length)}</Btn>}
+        {mode === 'due' && onJourney && (
+          <Btn onClick={onJourney} variant={canMore ? 'secondary' : 'primary'} style={{ width: '100%', marginBottom: 8 }}>Weiter auf der Reise →</Btn>
         )}
-        <Btn onClick={onClose} variant={canMore ? 'ghost' : 'primary'} style={{ width: '100%' }}>Fertig</Btn>
+        {mode === 'free' && learned.length > 0 && (
+          <Btn onClick={startFree} style={{ width: '100%', marginBottom: 8 }}>🔥 Noch eine Runde</Btn>
+        )}
+        <Btn onClick={onClose} variant="ghost" style={{ width: '100%' }}>Fertig</Btn>
       </div>
     )
   }
 
-  const item = queue[0]
   const info = srsItemInfo(item, progress.extraPhrases)
-  const isRepeat = repeats.has(item)
+  const isRepeat = repeats.includes(item)
 
+  // Zug, der gerade angezeigt wird (jede Bewertung erhöht passed oder lapses um 1).
+  // Kämen zwei Aufrufe vor dem nächsten Render an (Doppeltipp, doppeltes onDone),
+  // bewertete der zweite sonst die nächste, noch nicht gezeigte Karte – oder nach
+  // „Nochmal“ mit nur einer Karte im Stapel dieselbe noch einmal, ungesehen.
+  // Der Schlüssel allein reicht dafür nicht, der Zähler schon.
+  const turn = passed + lapses
   const rate = (quality) => {
-    if (quality < 3) {
-      // „Nochmal": Karte ans Ende der Warteschlange – kommt in dieser Sitzung wieder.
-      // Fällige Karten schreiben den Lapse sofort in den Plan (eine Stufe zurück,
-      // in ein paar Stunden erneut fällig) – so taucht Vergessenes noch am selben
-      // Tag wieder auf, z. B. in der Abend-Session. Das spätere Bestehen in DIESER
-      // Sitzung verschiebt den Plan nicht mehr (Karte ist dann nicht mehr im dueSet).
-      if (dueSet.has(item)) {
-        reviewCard(item, quality)
-        setDueSet(prev => { const n = new Set(prev); n.delete(item); return n })
-      }
-      setRepeats(prev => new Set(prev).add(item))
-      setQueue(prev => [...prev.slice(1), prev[0]])
-      setLapses(l => l + 1)
-    } else {
-      // „Gekonnt": nur WIRKLICH fällige Karten verschieben den Wiederholungsplan –
-      // so bringt Vorab-Üben („Fleiß") den Plan nicht durcheinander. Danach gilt
-      // die Karte als erledigt (kein Doppel-Review in einer späteren Fleiß-Runde).
-      if (dueSet.has(item)) {
-        reviewCard(item, quality)
-        setDueSet(prev => { const n = new Set(prev); n.delete(item); return n })
-      }
-      awardXp(XP_PER_CARD)
-      setPassed(p => p + 1)
-      setQueue(prev => prev.slice(1))
-    }
+    const live = liveRef.current
+    if (live.passed + live.lapses !== turn || currentCard(live) !== item) return
+    // Schreiben (reviewCard) nur, wenn reviewSession es verlangt: erste Bewertung
+    // einer fälligen Karte – auch „Nochmal“, dann ist sie in ein paar Stunden
+    // wieder dran (z. B. in der Abend-Session; todayDeck nimmt sie dann auch bei
+    // erschöpftem Tagesumfang mit); das spätere Bestehen in DIESER Sitzung
+    // verschiebt den Plan nicht mehr.
+    const { state, review } = rateCard(liveRef.current, quality)
+    if (state === liveRef.current) return
+    liveRef.current = state
+    if (review) reviewCard(review.key, review.quality)
+    if (quality >= 3) awardXp(XP_PER_CARD)
+    setRound(r => ({ ...r, s: state }))
     setFlipped(false)
   }
 
@@ -138,14 +200,15 @@ function SRSQuiz({ onClose, initialMode = 'due' }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <span style={{ color: C.textMuted, fontSize: 13 }}>
           {mode === 'free' && <span style={{ color: '#C2410C', fontWeight: 700 }}>🔥 Fleiß · </span>}
-          {passed} / {deck.length} gekonnt · noch {queue.length}
+          {comeback && <span style={{ color: C.matcha, fontWeight: 700 }}>🌱 Auffrischung · </span>}
+          {passed} / {total} gekonnt · noch {session.queue.length}
         </span>
         <button onClick={onClose} style={{ background: 'none', border: 'none', color: C.textMuted, cursor: 'pointer', fontSize: 16 }}>✕</button>
       </div>
 
       {info.isGrammar ? (
         // Grammatik-Karte: Aufgabe statt Karteikarte, Bewertung aus der Antwort.
-        <GrammarSrsCard key={item + '/' + queue.length + '/' + passed} topic={info.topic}
+        <GrammarSrsCard key={`${item}/${passed}/${lapses}`} topic={info.topic}
           onDone={ok => rate(ok ? 4 : 1)} />
       ) : (
       <>
@@ -408,7 +471,7 @@ function MixQuiz({ onClose }) {
 
   const [tasks] = useState(() => buildMixTasks({ kana, learnedAll, sentencePool, settings }))
   // Nur WIRKLICH fällige Karten verschieben den Wiederholungsplan (wie bei „Fleiß").
-  const [dueSet, setDueSet] = useState(() => new Set(dueKana(progress, learnedAll)))
+  const [dueSet, setDueSet] = useState(() => new Set(dueItems(progress, learnedAll)))
   const [idx, setIdx] = useState(0)
   const [score, setScore] = useState(0)
 
@@ -761,39 +824,46 @@ function GrammarTalkHub({ onClose }) {
   )
 }
 
-export default function UebenScreen({ initialMode, onConsumeInitial }) {
-  const { progress } = useContext(ProgressCtx)
+export default function UebenScreen({ initialMode, onConsumeInitial, onJourney }) {
+  const { progress, settings } = useContext(ProgressCtx)
   const [mode, setMode] = useState(initialMode || null)
   // einmaligen Deep-Link (z. B. „Wiederholen" aus Reise/Fortschritt) verbrauchen
   useEffect(() => { if (initialMode) onConsumeInitial?.() }, [])
 
-  if (mode === 'mix') return <MixQuiz onClose={() => setMode(null)} />
-  if (mode === 'srs') return <SRSQuiz onClose={() => setMode(null)} />
-  if (mode === 'fleiss') return <SRSQuiz initialMode="free" onClose={() => setMode(null)} />
-  if (mode === 'erkennen' || mode === 'hoeren') return <PracticeQuiz mode={mode} onClose={() => setMode(null)} />
-  if (mode === 'tippen') return <TypeQuiz onClose={() => setMode(null)} />
-  if (mode === 'satzbau') return <SentenceQuiz onClose={() => setMode(null)} />
-  if (mode === 'konversation') return <DialogHub onClose={() => setMode(null)} />
-  if (mode === 'grammatiksprechen') return <GrammarTalkHub onClose={() => setMode(null)} />
+  const close = () => setMode(null)
+  // 'review' ist die eine Wiederholung; 'srs' bleibt als alter Name gültig.
+  if (mode === 'review' || mode === 'srs') return <SRSQuiz onClose={close} onJourney={onJourney} />
+  // „N weitere“ von der Fertig-Karte: gleiche Sitzung, aber gleich mit Nachschub.
+  if (mode === 'reviewMore') return <SRSQuiz extra onClose={close} onJourney={onJourney} />
+  // Auffrischungs-Karten des Willkommens-Ablaufs (Reise → Wiedereinstieg).
+  if (mode === 'comeback') return <SRSQuiz comeback onClose={close} onJourney={onJourney} />
+  if (mode === 'mix') return <MixQuiz onClose={close} />
+  if (mode === 'fleiss') return <SRSQuiz initialMode="free" onClose={close} />
+  if (mode === 'erkennen' || mode === 'hoeren') return <PracticeQuiz mode={mode} onClose={close} />
+  if (mode === 'tippen') return <TypeQuiz onClose={close} />
+  if (mode === 'satzbau') return <SentenceQuiz onClose={close} />
+  if (mode === 'konversation') return <DialogHub onClose={close} />
+  if (mode === 'grammatiksprechen') return <GrammarTalkHub onClose={close} />
 
-  const learnedAll = learnedItems(progress)
-  const dueCount = dueKana(progress, learnedAll).length
+  const { due, today, limit } = reviewSummary(progress, settings)
   const dialogsDone = (progress.completedDialogs || []).length
   const grammarDone = (progress.completedGrammar || []).length
 
-  // Fällig-Banner: direkter Sprung in den SRS-Quiz im "due"-Modus (Standard von
-  // SRSQuiz). Zahl kommt aus demselben dueKana-Mechanismus wie DailyStrip auf der
-  // Reise – damit stimmt sie exakt mit der dortigen Anzeige überein.
-  const dueBanner = dueCount > 0 ? (
-    <button onClick={() => setMode('srs')} style={{
+  // Wiederholen-Banner: startet dieselbe Sitzung wie jeder andere Wiederholen-Knopf
+  // der App. Die Zahl ist der Rest des Tagesumfangs (reviewSummary), nicht der
+  // ganze Fällig-Berg – die wichtigsten Karten kommen zuerst.
+  const dueBanner = today > 0 ? (
+    <button onClick={() => setMode('review')} style={{
       width: '100%', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left',
       background: `${C.shu}12`, border: `2px solid ${C.shu}40`, borderRadius: 14,
       padding: '14px 16px', marginBottom: 16, cursor: 'pointer',
     }}>
       <span style={{ fontSize: 26 }}>🎯</span>
       <span style={{ flex: 1 }}>
-        <span style={{ display: 'block', fontWeight: 700, fontSize: 15, color: C.shu }}>{dueCount} Karten fällig</span>
-        <span style={{ display: 'block', fontSize: 12, color: C.textMuted }}>Jetzt wiederholen, bevor sie aus dem Kopf rutschen</span>
+        <span style={{ display: 'block', fontWeight: 700, fontSize: 15, color: C.shu }}>Wiederholen · {cardCount(today)}</span>
+        <span style={{ display: 'block', fontSize: 12, color: C.textMuted }}>
+          {due > today ? `Die wichtigsten zuerst – ${due} sind insgesamt fällig` : 'Jetzt wiederholen, bevor sie aus dem Kopf rutschen'}
+        </span>
       </span>
       <span style={{ fontSize: 18, color: C.shu }}>›</span>
     </button>
@@ -801,16 +871,23 @@ export default function UebenScreen({ initialMode, onConsumeInitial }) {
     <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
       <span style={{ fontSize: 26 }}>✅</span>
       <span style={{ flex: 1 }}>
-        <span style={{ display: 'block', fontWeight: 600, fontSize: 14, color: C.sumi }}>Alles erledigt</span>
-        <span style={{ display: 'block', fontSize: 12, color: C.textMuted }}>Aktuell ist nichts zur Wiederholung fällig</span>
+        <span style={{ display: 'block', fontWeight: 600, fontSize: 14, color: C.sumi }}>{due > 0 ? 'Für heute geschafft' : 'Alles erledigt'}</span>
+        <span style={{ display: 'block', fontSize: 12, color: C.textMuted }}>
+          {due > 0 ? `Dein Tagesumfang (${limit} Karten) ist erledigt.` : 'Aktuell ist nichts zur Wiederholung fällig'}
+        </span>
       </span>
+      {due > 0 && (
+        <button onClick={() => setMode('reviewMore')} style={{ background: 'none', border: `1px solid ${C.washiDark}`, borderRadius: 999, padding: '6px 12px', fontSize: 12, color: C.indigo, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+          {Math.min(due, MORE_CARDS)} weitere
+        </button>
+      )}
     </Card>
   )
 
   const exercises = [
-    { id: 'mix', icon: '🎲', title: 'Gemischte Wiederholung', sub: 'Alle Übungsarten bunt gemischt', color: C.indigo },
-    { id: 'srs', icon: '🗂', title: 'SRS-Wiederholungen', sub: dueCount > 0 ? `${dueCount} Karten fällig` : 'Nichts fällig', color: C.shu },
+    { id: 'review', icon: '🗂', title: 'Wiederholen', sub: today > 0 ? `${cardCount(today)} für heute` : 'Für heute erledigt', color: C.shu },
     { id: 'fleiss', icon: '🔥', title: 'Fleiß-Übung', sub: 'Alle Karten, jederzeit', color: '#C2410C' },
+    { id: 'mix', icon: '🎲', title: 'Gemischt üben', sub: 'Freies Training, alle Übungsarten', color: C.indigo },
     { id: 'erkennen', icon: '👁', title: 'Erkennen', sub: 'Zeichen → Lesung', color: C.indigo },
     { id: 'hoeren', icon: '👂', title: 'Hören', sub: 'Was hast du gehört?', color: C.matcha },
     { id: 'tippen', icon: '⌨️', title: 'Tippen', sub: 'Kana per Tastatur', color: '#8B6914' },
@@ -847,4 +924,3 @@ export default function UebenScreen({ initialMode, onConsumeInitial }) {
     </div>
   )
 }
-

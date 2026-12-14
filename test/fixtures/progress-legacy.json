@@ -1,0 +1,151 @@
+{
+  "completedLessons": [
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "h7",
+    "h8",
+    "h9",
+    "h10",
+    "k1",
+    "k2",
+    "k3",
+    "k4",
+    "k5",
+    "k6",
+    "k7",
+    "k8",
+    "k9",
+    "k10"
+  ],
+  "completedWordBlocks": [
+    "wb1",
+    "wb2",
+    "wb3",
+    "wb4",
+    "wb5",
+    "wb6",
+    "wb7"
+  ],
+  "completedGrammar": [
+    "g2",
+    "g1",
+    "g6",
+    "g3",
+    "g4",
+    "g5",
+    "g7",
+    "g8",
+    "g9",
+    "g10",
+    "g25",
+    "g24",
+    "g23"
+  ],
+  "completedChapters": [
+    "c1",
+    "c2",
+    "c3",
+    "c4",
+    "c5",
+    "c6",
+    "c7",
+    "c8",
+    "c9",
+    "c10",
+    "c11",
+    "c12",
+    "c13",
+    "c14",
+    "c15"
+  ],
+  "completedDialogs": [
+    "d1",
+    "d2",
+    "d3",
+    "dr1",
+    "d4",
+    "d5",
+    "dr2"
+  ],
+  "completedTalks": [
+    "t-d1",
+    "t-d3"
+  ],
+  "extraPhrases": {
+    "また あとで。": {
+      "kana": "また あとで。",
+      "de": "Bis später.",
+      "addedAt": "2026-10-02"
+    }
+  },
+  "chapterStars": {
+    "c1": 3,
+    "c2": 3,
+    "c3": 3,
+    "c4": 3,
+    "c5": 3,
+    "c6": 3,
+    "c7": 3,
+    "c8": 3,
+    "c9": 3,
+    "c10": 3,
+    "c11": 3,
+    "c12": 3,
+    "c13": 3,
+    "c14": 3,
+    "c15": 3
+  },
+  "xpByDate": {
+    "2026-09-01": 120,
+    "2026-09-02": 80,
+    "2026-09-05": 200,
+    "2026-10-02": 60,
+    "2026-10-20": 150
+  },
+  "history": {
+    "2026-10-20": {
+      "kana": 0,
+      "words": 5,
+      "grammar": 1,
+      "chapters": 1,
+      "scenes": 0
+    }
+  },
+  "srs": {
+    "あ": {
+      "ease": 2.6,
+      "interval": 40,
+      "reps": 8,
+      "due": "2026-11-29"
+    },
+    "山": {
+      "ease": 2.3,
+      "interval": 6,
+      "reps": 3,
+      "due": "2026-10-26"
+    },
+    "g:g1": {
+      "ease": 2.5,
+      "interval": 12,
+      "reps": 4,
+      "due": "2026-11-01"
+    },
+    "また あとで。": {
+      "ease": 2.5,
+      "interval": 1,
+      "reps": 0,
+      "due": "2026-10-03"
+    }
+  },
+  "settings": {
+    "dailyGoal": 300,
+    "standardReview": "srs",
+    "roundSize": 12,
+    "freeSize": 20,
+    "talkScaffold": "mittel"
+  }
+}

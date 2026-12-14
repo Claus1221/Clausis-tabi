@@ -182,6 +182,8 @@ const SCENE_THEMES = {
   city: { sky: ['#D3DEE8', '#DDE0E3', '#E9E4DA'], far: '#C6CCD5', near: '#5B6478', period: 140, amp: 30 },
   garden: { sky: ['#E2E9DC', '#ECE8DB', '#F1E7DB'], far: '#CFD9C6', near: '#7F9C73', period: 360, amp: 30 },
 }
+// Gültige Werte für `theme` an den Welt-Einträgen in data/path.js (per Test geprüft).
+export const SCENE_THEME_NAMES = Object.keys(SCENE_THEMES)
 
 // Ferner Rücken: fester Rahmen VOR den Themen-Amplituden. min (104-10=94) liegt
 // bewusst ÜBER dem Maximum der nahen Rücken (58+32=90) – kreuzen sich die
@@ -296,7 +298,7 @@ function bandScenery(els, bands, bi, b, W) {
   // Himmel: weiche Wolken, im Grünen auch Vögel (nicht über der Stadtmitte zu grell).
   let c = 0
   for (let yy = b.top + 120; yy < b.bottom - 60; yy += 300, c++) {
-    const jx = 130 + 140 * jitter(yy, bi + 31)
+    const jx = W / 2 - 70 + 140 * jitter(yy, bi + 31)
     if (jitter(yy, bi + 33) < 0.55) els.push(sceneCloud(jx, yy, 0.8 + 0.4 * jitter(yy, bi + 35), `cl${bi}_${c}`, b.theme === 'city' ? 0.3 : 0.55))
     else if (b.theme === 'mountain' || b.theme === 'country') els.push(sceneBirds(jx, yy, 1, `bd${bi}_${c}`))
   }
@@ -311,8 +313,10 @@ function bandScenery(els, bands, bi, b, W) {
 // harter Farbsprung zwischen z. B. Bergen und Stadt entsteht.
 const TRANSITION_PX = 70 // Übergangs-Distanz an jeder Bandgrenze
 
-export function buildBackdrop(bands) {
-  const W = 400
+// W = Breite in Pixeln, in der die Kulisse 1:1 gezeichnet wird (der Aufrufer misst die
+// Kartenbreite; Standard 400). Die Rücken halten festen Abstand zum Rand, die Mitte liegt
+// unter der zentrierten Spur – so wird nichts gestaucht oder gedehnt.
+export function buildBackdrop(bands, W = 400) {
   const totalTop = bands[0]?.top ?? 0
   const totalBottom = bands[bands.length - 1]?.bottom ?? 0
   const totalH = totalBottom - totalTop || 1
@@ -364,11 +368,11 @@ export function buildBackdrop(bands) {
       </linearGradient>,
     )
     // ferner, blasser Rücken
-    els.push(verticalRidge('L', b.top, b.bottom, y => ridgeOffset(bands, bi, y, 'far', 'L'), `url(#${farGid})`, `fl${bi}`))
-    els.push(verticalRidge('R', b.top, b.bottom, y => ridgeOffset(bands, bi, y, 'far', 'R'), `url(#${farGid})`, `fr${bi}`))
+    els.push(verticalRidge('L', b.top, b.bottom, y => ridgeOffset(bands, bi, y, 'far', 'L'), `url(#${farGid})`, `fl${bi}`, W))
+    els.push(verticalRidge('R', b.top, b.bottom, y => ridgeOffset(bands, bi, y, 'far', 'R'), `url(#${farGid})`, `fr${bi}`, W))
     // naher Rücken
-    els.push(verticalRidge('L', b.top, b.bottom, y => ridgeOffset(bands, bi, y, 'near', 'L'), `url(#${nearGid})`, `nl${bi}`))
-    els.push(verticalRidge('R', b.top, b.bottom, y => ridgeOffset(bands, bi, y, 'near', 'R'), `url(#${nearGid})`, `nr${bi}`))
+    els.push(verticalRidge('L', b.top, b.bottom, y => ridgeOffset(bands, bi, y, 'near', 'L'), `url(#${nearGid})`, `nl${bi}`, W))
+    els.push(verticalRidge('R', b.top, b.bottom, y => ridgeOffset(bands, bi, y, 'near', 'R'), `url(#${nearGid})`, `nr${bi}`, W))
     // Landschafts-Requisiten, Blickfänge und Himmel dieses Bands
     bandScenery(els, bands, bi, b, W)
   })
@@ -390,4 +394,6 @@ export const STATE_PALETTE = {
   done: ['#5E8A6A', '#4A7257'],
   current: ['#DA4A38', '#B23A2B'],
   locked: ['#E0DAC8', '#C7BFA9'],
+  open: ['#E9C46A', '#C9A040'],    // nachholbar (vor dem bisherigen Stand eingefügt, optional)
+  waived: ['#E9C46A', '#C9A040'],  // erlassener Etappen-Check
 }

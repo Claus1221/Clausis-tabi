@@ -9,6 +9,7 @@ import { Card, Btn } from '../components/ui.jsx'
 import { useAuth } from '../AuthGate.jsx'
 import { useLang } from '../LangGate.jsx'
 import { LANGS } from '../lib/lang.js'
+import { DAILY_SIZES, dailySizeOf } from '../lib/reviewPlan.js'
 import AdminUsers from './adminUsers.jsx'
 
 // ─── Einstellungen ───────────────────────────────────────────────────────────
@@ -136,20 +137,26 @@ export default function SettingsScreen({ onClose }) {
         </>
       )}
 
-      {/* Standard-Wiederholung */}
-      <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, letterSpacing: 0.5, marginBottom: 8 }}>STANDARD-WIEDERHOLUNG</div>
+      {/* Tagesumfang der Wiederholung (ersetzt die frühere Standard-Wiederholung:
+          alle Wiederholen-Knöpfe starten dieselbe Sitzung, lib/reviewPlan.js) */}
+      <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, letterSpacing: 0.5, marginBottom: 8 }}>WIEDERHOLUNG</div>
       <Card style={{ marginBottom: 12 }}>
-        <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 10 }}>Was startet, wenn du „Wiederholen" antippst:</div>
+        <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 10 }}>
+          Wie viele fällige Karten „Wiederholen“ am Tag bringt. Die wichtigsten kommen zuerst, der Rest wartet bis morgen.
+        </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          {[['mix', '🎲 Gemischt'], ['srs', '🗂 SRS-Karten']].map(([id, lbl]) => {
-            const on = settings.standardReview === id
+          {[['klein', 'Klein'], ['mittel', 'Mittel'], ['gross', 'Groß']].map(([id, lbl]) => {
+            const on = dailySizeOf(settings) === id
             return (
-              <button key={id} onClick={() => set({ standardReview: id })}
+              <button key={id} onClick={() => set({ dailySize: id })}
                 style={{
-                  flex: 1, padding: '12px 8px', borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                  flex: 1, padding: '10px 8px', minHeight: 44, borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
                   border: `2px solid ${on ? C.indigo : C.washiDark}`,
                   background: on ? `${C.indigo}12` : '#fff', color: on ? C.indigo : C.sumi,
-                }}>{lbl}</button>
+                }}>
+                {lbl}
+                <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: C.textMuted, marginTop: 2 }}>{DAILY_SIZES[id]} Karten</span>
+              </button>
             )
           })}
         </div>

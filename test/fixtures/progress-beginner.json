@@ -1,0 +1,35 @@
+{
+  "completedLessons": [
+    "h1",
+    "h2"
+  ],
+  "completedWordBlocks": [],
+  "completedGrammar": [],
+  "completedChapters": [],
+  "completedDialogs": [],
+  "completedTalks": [],
+  "extraPhrases": {},
+  "chapterStars": {},
+  "xpByDate": {
+    "2026-12-10": 40,
+    "2026-12-11": 30
+  },
+  "history": {},
+  "srs": {
+    "あ": {
+      "ease": 2.5,
+      "interval": 1,
+      "reps": 1,
+      "due": "2026-12-12"
+    },
+    "い": {
+      "ease": 2.5,
+      "interval": 1,
+      "reps": 1,
+      "due": "2026-12-12"
+    }
+  },
+  "settings": {
+    "dailyGoal": 100
+  }
+}

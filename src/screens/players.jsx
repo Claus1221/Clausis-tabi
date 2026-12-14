@@ -687,7 +687,12 @@ const HARDER_SCAFFOLD = { voll: 'mittel', mittel: 'frei', frei: 'frei' }
 // es spielbar, bietet der Abschluss-Bildschirm es als nächste Stufe an – genau
 // im richtigen Moment, solange die Situation noch frisch ist. Wo der Aufrufer
 // die Möglichkeit nicht kennt (Reise-Station), bleibt der Knopf einfach weg.
-export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk }) {
+// preferSpeak: Antwort bevorzugt sprechen, auch ohne die Einstellung „speakDialogs“
+// (Wiedereinstieg); ohne Spracherkennung bleibt es beim Antippen. onFinish: wird beim
+// Erreichen des Endes gerufen – auch bei alreadyDone, wo onComplete (Abschluss + XP) entfällt.
+// scaffoldOverride (optional): feste Hilfe-Stufe statt der automatischen Wahl – etwa im
+// Wiedereinstieg, wo eine gemeisterte Szene nicht schwerer werden soll (lib/comeback.js).
+export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferSpeak = false, onFinish, scaffoldOverride }) {
   const { progress, awardXp, settings } = useContext(ProgressCtx)
   const [turns] = useState(() => {
     if (node.review) {
@@ -700,7 +705,8 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk 
   // hat, spielt sie beim nächsten Mal eine Stufe schwerer. Sonst übt der dritte
   // Durchgang nur noch das Wiedererkennen der immer gleichen Anzeige statt der
   // Sprache – und genau davor schützt die nächste Stufe (freies Gespräch) auch.
-  const scaffold = node.review ? 'mittel'
+  const scaffold = scaffoldOverride ? scaffoldOverride
+    : node.review ? 'mittel'
     : alreadyDone ? (HARDER_SCAFFOLD[node.scaffold] || node.scaffold)
     : node.scaffold
   // Die Sätze, die diese Szene verlangt – Grundlage fürs Aufwärmen.
@@ -717,7 +723,7 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk 
   const options = useMemo(() => shuffled(turns[turn]?.options || []), [turns, turn])
 
   // Sprech-Modus: Antwort per Mikrofon statt Antippen (Antippen bleibt möglich).
-  const speakMode = settings.speakDialogs && SPEECH_INPUT_SUPPORTED
+  const speakMode = (settings.speakDialogs || preferSpeak) && SPEECH_INPUT_SUPPORTED
   const [mic, setMic] = useState(false)     // hört die Erkennung gerade zu?
   const [interim, setInterim] = useState('')// Live-Zwischenstand während des Sprechens
   const [heard, setHeard] = useState(null)  // letztes Ergebnis: { text, ok, free?, err? }
@@ -728,7 +734,11 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk 
   const [showOptions, setShowOptions] = useState(false)
   useEffect(() => () => stopListening(), []) // Szene verlassen → Mikro schließen
 
-  useEffect(() => { if (phase === 'done' && !alreadyDone) onComplete() }, [phase])
+  useEffect(() => {
+    if (phase !== 'done') return
+    if (!alreadyDone) onComplete()
+    onFinish?.()
+  }, [phase])
   // NPC-Zeile beim Erscheinen vorlesen (Hören-zuerst).
   useEffect(() => { if (phase === 'play') speak(turns[turn]?.npc) }, [phase, turn])
 

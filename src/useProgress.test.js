@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sm2, addDays, addHours, localDateTime, LAPSE_RETRY_HOURS, dueKana, computeStats, isDeniedError, emptyProgress, DEFAULT_PROGRESS, progressView, afterListenerError } from './useProgress.js'
+import { dayPlus, sm2, addDays, addHours, localDateTime, LAPSE_RETRY_HOURS, dueKana, dueItems, computeStats, isDeniedError, emptyProgress, DEFAULT_PROGRESS, progressView, afterListenerError } from './useProgress.js'
 
 // Werte unten sind von Hand anhand der sm2()-Formel nachgerechnet (siehe
 // useProgress.js), nicht aus der Implementierung zurückgewonnen.
@@ -52,6 +52,11 @@ describe('sm2 (SRS-Algorithmus)', () => {
 })
 
 describe('dueKana', () => {
+  it('ist ein Alias von dueItems (alter Name bleibt gültig)', () => {
+    expect(dueKana).toBe(dueItems)
+    expect(dueItems({ srs: { 'g:g1': { due: addDays(3) } } }, ['g:g1', '山'])).toEqual(['山'])
+  })
+
   it('eine Karte ohne SRS-Eintrag gilt als fällig', () => {
     const due = dueKana({ srs: {} }, ['あ'])
     expect(due).toContain('あ')
@@ -143,5 +148,18 @@ describe('DEFAULT_PROGRESS', () => {
   it('ist tief eingefroren (wird als Live-Zustand geteilt)', () => {
     expect(Object.isFrozen(DEFAULT_PROGRESS)).toBe(true)
     for (const v of Object.values(DEFAULT_PROGRESS)) expect(Object.isFrozen(v)).toBe(true)
+  })
+})
+
+describe('Wiedereinstieg: neue Felder nur optional', () => {
+  it('lastActive, comebackAt, comebackDone leer, etappeStatus leeres Objekt – reset leert sie mit', () => {
+    expect(DEFAULT_PROGRESS).toMatchObject({ lastActive: null, comebackAt: null, comebackDone: null, etappeStatus: {}, etappeStatusAt: null })
+    expect(emptyProgress()).toMatchObject({ lastActive: null, comebackAt: null, comebackDone: null, etappeStatus: {}, etappeStatusAt: null })
+  })
+  it('dayPlus rechnet auf Tages-Strings, auch über Monats- und Jahresgrenzen', () => {
+    expect(dayPlus('2026-12-14', 1)).toBe('2026-12-15')
+    expect(dayPlus('2026-12-31', 1)).toBe('2027-01-01')
+    expect(dayPlus('2026-03-01', -1)).toBe('2026-02-28')
+    expect(dayPlus('2026-12-14T09:30', 14)).toBe('2026-12-28')
   })
 })

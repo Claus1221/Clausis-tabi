@@ -22,8 +22,13 @@ danach Vokabeln/Grammatik/Kapitel/Dialoge eng verzahnt. Die alten Tabs
 ## 2. Mechaniken im Einzelnen
 
 ### Gating (Freischaltung)
-- **Pfad:** strikt sequenziell — erste nicht-erledigte Station ist `current`,
-  Rest gesperrt (`lib/path.js: isNodeDone`).
+- **Pfad:** sequenziell — die erste nicht erledigte Station HINTER dem bisher
+  am weitesten erledigten Knoten ist `current`, alles dahinter gesperrt
+  (`lib/path.js: stationStates`). Unerledigte Stationen VOR diesem Stand (etwa
+  nach einer Umsortierung neu eingefügt) sind `open`: nachholbar, sie werfen
+  niemanden zurück und sperren nichts. Optionale Stationen blockieren nie.
+  Szenen und Talks zählen nicht zum Stand, weil sie auch im Üben-Tab
+  (会話の道) abschließbar sind; sonst ließe sich der Pfad dort überspringen.
 - **Kapitel-Bremse** (`lib/chapters.js`): liegen ≥2 erlebte Kapitel unter 2 ⭐,
   öffnet statt des nächsten Kapitels ein „erst festigen"-Sheet. Da Sterne nur
   über **fällige** Wiederholungen wachsen, verteilt das neue Kapitel automatisch
@@ -72,7 +77,7 @@ Situation, dann muss es einem Schritt für Schritt weggenommen werden.
 | 0 Aufwärmen | die 3–5 Sätze, die gleich gebraucht werden: hören, Wörter antippen, einmal wiedererkennen | `SceneWarmup` (`screens/players.jsx`) |
 | 1 Kennenlernen | geskriptete Szene, Antwort antippen, Hilfen sichtbar | `DialogPlay` (`scaffold: voll`) |
 | 2 Sprechen | dieselbe Szene, Antwort sprechen statt antippen | `settings.speakDialogs` |
-| 3 Ohne Vorlage | Optionen zunächst verdeckt; wer die Szene schon gemeistert hat, spielt sie automatisch eine Stufe schwerer | `hideOptions`, `HARDER_SCAFFOLD` |
+| 3 Ohne Vorlage | Optionen zunächst verdeckt; wer die Szene schon gemeistert hat, spielt sie automatisch eine Stufe schwerer (außer im Wiedereinstieg, s. §4) | `hideOptions`, `HARDER_SCAFFOLD`, `scaffoldOverride` |
 | 4a Geführt frei | KI-Gesprächspartner, geradlinig, mit eingeblendeten Antwort-Vorschlägen | `TalkPlay`, `guided`/`withComplication` |
 | 4b Frei | KI-Gesprächspartner, ohne Netz, **plus unbekannte Wendung** | `TalkPlay` (ab dem 2. Durchgang) |
 
@@ -164,8 +169,12 @@ SRS-Karten; die Kapitel-Sterne (1–5 ⭐) spiegeln deren SRS-Kenntnisstand.
 ### Motivation (bewusst schlank)
 XP je Aktion (Kana 10, Karte 5, Wort-Block 15, Grammatik 20, Dialog 25,
 Kapitel 30, freies Gespräch 60 + 8 je eigenem Zug), 1000 XP/Level, einstellbares
-Tagesziel (Standard 200), Streak, 18 Abzeichen mit messbarem Stand. Keine
-Wettbewerbs-Mechaniken. Die eigenen Züge zählen auch bei abgebrochenem Gespräch —
+Tagesziel (Standard 200), 18 Abzeichen mit messbarem Stand. Keine
+Wettbewerbs-Mechaniken und keine Tage-in-Folge-Zahl: statt eines Streaks, der nach
+einem verpassten Tag auf 0 fällt, zeigen Reise und Fortschritt „aktive Tage diese
+Woche x/7“ und „Lerntage gesamt“ (`lib/stats.js`). Die Serien-Abzeichen (3/7 Tage)
+messen die längste je erreichte Serie und gehen nicht mehr verloren. Im Monatsblick
+erscheinen Wochen ohne XP als „Pause“ statt als leere Balken. Die eigenen Züge zählen auch bei abgebrochenem Gespräch —
 gesprochen ist gesprochen, sonst lohnt sich das Wagnis nicht.
 
 ## 3. Sprach-Didaktik der Audio-Ausgabe
@@ -183,11 +192,62 @@ gesprochen ist gesprochen, sonst lohnt sich das Wagnis nicht.
 
 | Kontext | Typen |
 |---|---|
-| Üben-Tab | Gemischt (Interleaving), SRS-Wiederholung, Fleiß-Übung, Erkennen (Zeichen→Lesung), Hören (Audio→Zeichen), Tippen (Romaji), Satzbau, Rollenspiel |
+| Üben-Tab | **Wiederholen** (die eine Wiederholung, s. u.), Fleiß-Übung, Gemischt üben (freies Training), Erkennen (Zeichen→Lesung), Hören (Audio→Zeichen), Tippen (Romaji), Satzbau, Rollenspiel |
 | Kapitel (Reise) | story, intro, pic, pic_choice, audio, sign, dialog, gap, tf, build, trace |
 | Kana-Lektion | Merkhilfe → Strichfolge-Animation → Nachzeichnen → Quiz |
 | Wort-Block | Intro → 5× Wort-Detail → Kanji→Bedeutung-Quiz |
 | Grammatik | Erklärung + Beispiele → Lücken-Übungen |
+
+**Die eine Wiederholung** (`lib/reviewPlan.js`): Jeder Wiederholen-Knopf startet
+dieselbe Sitzung. Sie enthält nur fällige Karten, gedeckelt auf den Tagesumfang
+(klein/mittel/groß = 15/30/45, Einstellungen), und sortiert nach Nutzen statt
+zufällig: Sätze, dann die Wörter der gerade erlebten und der nächsten Etappe,
+dann übrige Wörter und Wendungen, dann Grammatik, zuletzt Kana. Kana sind auf 3
+je Sitzung begrenzt, solange genug andere Karten fällig sind; sonst füllen sie die
+freien Plätze auf (in der Kana-Phase bleibt so nichts Fälliges liegen). Was
+zu lange liegt (Überfälligkeit relativ zum Intervall), kommt innerhalb seiner Art
+zuerst; noch Wackeliges vor Gefestigtem. Was heute mit „Nochmal“ bewertet wurde,
+ist nach 4 h wieder fällig und kommt dann auch bei erschöpftem Tagesumfang dazu –
+es zählt schon einmal im Umfang und verbraucht ihn nicht erneut; die Wiederholung
+nach einem Fehler am selben Tag ist die wichtigste Karte. Jede Bewertung einer
+fälligen Karte zählt zum Tagesumfang, egal wo (auch Kapitel-Übung, Gemischt,
+Fleiß) – wer schon dort viel wiederholt hat, sieht danach früher „Für heute geschafft“. Am Ende steht „Für heute geschafft“ mit
+„10 weitere“ oder „Weiter auf der Reise“ – kein Fällig-Berg, kein Kana-Drill als
+Standard (früher startete „fällig“ den Mix, der zu großen Teilen Kana abfragte).
+
+**Wiedereinstieg nach einer Pause** (`lib/comeback.js`, Karte `components/reise/WelcomeBack.jsx`):
+Die Pause misst sich am letzten aktiven Tag VOR heute (xpByDate, ergänzt um
+`lastActive`), damit sie nach der ersten XP des Tages nicht verschwindet. Stufen:
+- 0–3 Tage: normal.
+- 4–13 Tage („kurze Pause“): Willkommens-Karte statt Tageskopf („Heute ca. 6 Min.
+  Auffrischung“), 15 Karten in normaler Priorität.
+- 14–41 Tage („Pause“): Rückblick „Was bisher geschah“ (die letzten 3 Story-Beats,
+  mit Audio), 20 Karten – vor allem Sätze und Wörter der letzten Etappen, höchstens
+  3 Kana im ganzen Ablauf (sind kaum andere Karten fällig, ist der Karten-Schritt
+  entsprechend kürzer statt Runde um Runde wieder 3 Kana) –, dann die zuletzt gemeisterte Szene noch einmal, bevorzugt gesprochen
+  (ohne Spracherkennung wie gewohnt antippen) und ohne Abschluss-Bonus. Anders als
+  beim normalen Wiederspielen wird sie dabei NICHT eine Hilfe-Stufe schwerer: gleiche
+  Stufe wie zuletzt, nach langer Pause eine leichter (`comebackSceneScaffold`).
+- ab 42 Tagen („lange Pause“): vorab ein optionaler, abbrechbarer Kurz-Test (je 4
+  Aufgaben aus den letzten 3 Welten: Satz hören → Bedeutung, Deutsch → Satz bauen,
+  Szenenantwort wählen). Unter 50 % wird die Welt als „auffrischen“ markiert und auf
+  der Karte zum Üben angeboten, über 80 % werden ihre überfälligen Karten ohne
+  Abfrage auf 3–10 Tage gestaffelt (Erfolg wird nicht bestraft). Danach wie „Pause“.
+  Die Markierung „auffrischen“ gilt nur für diese Rückkehr und nur für die Welten,
+  die dieser Test geprüft hat; bei der nächsten zählt nur ein neuer Kurz-Test.
+Es gibt keine Sperre: „Weiter auf der Reise“ bleibt antippbar, nur als
+zurückgenommener Zweitknopf. Erledigte Schritte bleiben auch nach einem App-Neustart
+erledigt (`comebackMemo`). Wer nach erkannter Rückkehr nur die App öffnet und nichts
+lernt, dem gilt die Pause am nächsten Tag als noch nicht beendet: Lücke, Stufe und
+5-Tage-Fenster rechnen dann ab diesem Tag neu. Der Karten-Schritt kommt an jedem Tag
+des offenen Ablaufs wieder (gezählt wird, was heute wiederholt wurde).
+Zum Abschluss wird der übrige Rückstand über höchstens 14 Tage verteilt (15 Karten
+pro Tag, wichtigste zuerst, nie nach vorn verschoben) – statt „205 fällig“ steht
+dort „über N Tage verteilt“. Ab der Stufe „Pause“ sind Tagesumfang und XP-Ziel 5
+Tage lang halbiert (Wiedereinstiegswoche). Bewusst nur auf „Fertig“: Wer den Ablauf
+liegen lässt, bekommt nach 5 Tagen ohne Glättung wieder den normalen Tageskopf – der
+Tagesdeckel hält den Berg trotzdem klein, und es werden keine Fälligkeiten ohne
+Zutun verschoben.
 
 ## 5. Offene didaktische Beobachtungen
 
