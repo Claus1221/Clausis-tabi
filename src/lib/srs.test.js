@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { shuffled, feedbackColor } from './srs.js'
+import { shuffled, feedbackColor, pickDistractors, buildRounds } from './srs.js'
+import { KANA_DATA } from '../data/kana.js'
 import { C } from '../theme.js'
 
 describe('shuffled', () => {
@@ -35,5 +36,26 @@ describe('feedbackColor', () => {
     const fb = feedbackColor('neutral')
     expect(fb.border).toBe(C.washiDark)
     expect(fb.bg).toBe('#fff')
+  })
+})
+
+describe('pickDistractors', () => {
+  it('bietet nie ein gleich klingendes Zeichen an (は/ハ)', () => {
+    const pool = ['は', 'ハ', 'か', 'カ', 'さ', 'た', 'な']
+    for (let i = 0; i < 200; i++) {
+      const d = pickDistractors('は', pool, 5)
+      expect(d).not.toContain('は')
+      expect(d).not.toContain('ハ')
+      const sounds = d.map(k => KANA_DATA[k].romaji)
+      expect(new Set(sounds).size).toBe(sounds.length)
+    }
+  })
+  it('buildRounds: keine zwei Optionen mit gleicher Lesung', () => {
+    const pool = ['は', 'ハ', 'か', 'カ', 'さ', 'サ', 'た', 'タ']
+    for (const r of buildRounds(pool, 6)) {
+      const sounds = r.options.map(k => KANA_DATA[k].romaji)
+      expect(new Set(sounds).size).toBe(sounds.length)
+      expect(r.options).toContain(r.char)
+    }
   })
 })

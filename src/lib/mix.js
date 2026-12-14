@@ -1,4 +1,4 @@
-import { shuffled } from './srs.js'
+import { shuffled, pickDistractors } from './srs.js'
 
 // Verschränkt mehrere Übungsformen in einer Session (Interleaving fördert das
 // Lernen mehr als „Blocken" einer Form). Pro Aufgabe wechselt zufällig das
@@ -18,8 +18,7 @@ export function buildMixTasks({ kana, learnedAll, sentencePool, settings }) {
 
   const rand = arr => arr[Math.floor(Math.random() * arr.length)]
   const mkOptions = (ch) => {
-    const n = Math.min(settings.options - 1, kana.length - 1)
-    return shuffled([ch, ...shuffled(kana.filter(k => k !== ch)).slice(0, n)])
+    return shuffled([ch, ...pickDistractors(ch, kana, settings.options - 1)])
   }
   const out = []
   for (let i = 0; i < settings.roundSize; i++) {

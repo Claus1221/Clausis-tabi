@@ -52,13 +52,31 @@ export function feedbackColor(state) {
 // Falschen).
 export const OPTIONS_PER_ROUND = 6
 
+// Lesung eines Kana; unbekannte Zeichen gelten als eigene „Lesung".
+const soundOf = k => KANA_DATA[k]?.romaji ?? k
+
+// Wählt bis zu n Ablenker zu `ch` aus `pool`. Kein Ablenker klingt wie `ch`
+// oder wie ein anderer Ablenker: sonst stünden etwa は und ハ zugleich zur Wahl
+// – beim Hören ununterscheidbar (aber nur eines galt als richtig), beim
+// Erkennen zweimal dieselbe Lesung „ha".
+export function pickDistractors(ch, pool, n) {
+  const seen = new Set([soundOf(ch)])
+  const out = []
+  for (const k of shuffled(pool)) {
+    if (out.length >= n) break
+    const s = soundOf(k)
+    if (seen.has(s)) continue
+    seen.add(s); out.push(k)
+  }
+  return out
+}
+
 // Baut Multiple-Choice-Runden über die gelernten Kana. Die Zahl der Ablenker
 // passt sich an, falls noch nicht genug Zeichen gelernt sind.
 export function buildRounds(learnedKana, optionCount = OPTIONS_PER_ROUND) {
   const pool = [...new Set(learnedKana)]
-  const nDistract = Math.min(optionCount - 1, pool.length - 1)
   return shuffled(pool).map(ch => {
-    const distractors = shuffled(pool.filter(k => k !== ch)).slice(0, nDistract)
+    const distractors = pickDistractors(ch, pool, optionCount - 1)
     const options = shuffled([ch, ...distractors])
     return { char: ch, options }
   })
