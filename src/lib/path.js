@@ -4,6 +4,7 @@ import { GRAMMAR } from '../data/grammar.js'
 import { CHAPTER_BY_ID } from '../data/chapters.js'
 import { DIALOGS } from '../data/dialogs.js'
 import { TALK_BY_ID } from '../data/talks.js'
+import { STAGE_BY_ID } from '../data/stages.js'
 
 // Reine Pfad-Logik der Reise-Karte (kein React). Gegenstück zu src/ne/lib/path.js.
 // Der Lernstand hängt an IDs, nicht an Positionen: isNodeDone fragt nur die
@@ -11,9 +12,9 @@ import { TALK_BY_ID } from '../data/talks.js'
 // stationStates – deshalb darf der Pfad umsortiert werden, ohne dass etwas verloren geht.
 
 // Welches Fortschritts-Feld eine Station abhakt. 'talk' (freies Gespräch nach einer
-// Szene, ID 't-dX') nutzt das bestehende completedTalks. Das Ziel ('goal') und der
-// Etappen-Check ('check') haben kein Feld: das Ziel leitet stationStates ab, der
-// Check bekommt sein Feld mit Schritt 11.
+// Szene, ID 't-dX') nutzt das bestehende completedTalks. Das Ziel ('goal') hat kein
+// Feld: stationStates leitet es ab. Der Etappen-Check ('check', ID 'check-eX') steht
+// nicht in einer Liste, sondern als progress.checks[eX] = { best, at, passed }.
 const DONE_FIELD = {
   kana: 'completedLessons',
   word: 'completedWordBlocks',
@@ -23,7 +24,12 @@ const DONE_FIELD = {
   talk: 'completedTalks',
 }
 
+// Etappen-ID eines Check-Knotens ('check-e3' → 'e3') und zurück.
+export const checkNodeId = stageId => `check-${stageId}`
+export const checkStageId = node => (node?.type === 'check' ? String(node.id).replace(/^check-/, '') : null)
+
 export function isNodeDone(node, progress) {
+  if (node?.type === 'check') return progress?.checks?.[checkStageId(node)]?.passed === true
   const field = node && DONE_FIELD[node.type]
   return !!field && (progress?.[field] || []).includes(node.id)
 }
@@ -62,16 +68,18 @@ export function pathNodeMeta(node) {
   if (node.type === 'dialog') { const d = DIALOGS.find(x => x.id === node.id); return m('話', d ? d.title : 'Gespräch', 'Gespräch', { emoji: d?.review ? 'books' : d?.emoji || null }) }
   // Freies Gespräch nach einer Szene (optional, braucht einen eigenen KI-Key).
   if (node.type === 'talk') { const t = TALK_BY_ID[node.id]; return m('談', t ? t.title : 'Frei sprechen', 'Gespräch frei', { shortLabel: 'Frei sprechen' }) }
+  // Etappen-Check: bringt den Stempel der Etappe (lib/stageCheck.js).
+  if (node.type === 'check') { const s = STAGE_BY_ID[checkStageId(node)]; return m('印', s ? `Etappen-Check: ${s.title}` : 'Etappen-Check', 'Etappen-Check', { shortLabel: 'Etappen-Check' }) }
   return m('富', 'Gipfel', 'Ziel', { emoji: 'fuji' })
 }
 
 // ─── Stationszustände ────────────────────────────────────────────────────────
 // Station = Pfad-Eintrag mit Typ (keine Welt-Überschrift). Inhalt = Station außer dem
-// Ziel. Pflicht = Inhalt ohne optional:true – nur Pflicht-Stationen bestimmen, wie weit
+// Ziel. Pflicht = Inhalt ohne optional:true und ohne Etappen-Check – nur Pflicht-Stationen bestimmen, wie weit
 // jemand ist, und nur sie können 'current' werden.
 const isStation = n => !!n && !n.world && !!n.type
 const isContent = n => isStation(n) && n.type !== 'goal'
-const isRequired = n => isContent(n) && !n.optional
+const isRequired = n => isContent(n) && !n.optional && n.type !== 'check'
 // Für Zähler außerhalb dieser Datei (Reise-Kopf, Mein Japanisch): Pflicht-Station?
 export const isRequiredStation = isRequired
 
@@ -84,7 +92,7 @@ const OFF_PATH_TYPES = new Set(['dialog', 'talk'])
 // Ebenso wenig Stationen mit anchor: false (data/path.js: NO_ANCHOR): Sie lagen vor der
 // Neuordnung früher im Pfad; wer sie damals erledigt hat, ist an den Etappen, die jetzt
 // davor stehen, noch nicht vorbei.
-const marksFrontier = n => isRequired(n) && n.anchor !== false && !OFF_PATH_TYPES.has(n.type)
+export const marksFrontier = n => isRequired(n) && n.anchor !== false && !OFF_PATH_TYPES.has(n.type)
 
 // Stand: Index der am weitesten hinten liegenden erledigten Pflicht-Station, die nur
 // über die Reise abgeschlossen werden kann (siehe OFF_PATH_TYPES, anchor), sonst -1.
@@ -113,13 +121,15 @@ export function nextOpenIndex(path, progress) {
 // erlebt“ im Wiedereinstieg. Meist die Pfad-Reihenfolge. Ausnahme: Stationen mit
 // anchor: false, die hinter einer noch offenen Station erledigt sind, stammen aus der alten
 // Ordnung (Fuji lag vor Tokyo); sie rücken vor die erste verankerte Station, die damals auf
-// sie folgte (c7). Ist die noch nicht erledigt, bleiben sie das Letzte.
+// sie folgte (c7). Ist die noch nicht erledigt, bleiben sie das Letzte. Etappen-Checks fehlen
+// hier: Sie lassen sich jederzeit nachholen und sagen nichts darüber, wann die Etappe dran war.
 export function experiencedOrder(path, progress) {
   const firstLate = path.findIndex(n => n.anchor === false)
   const at = firstLate < 0 ? -1 : path.findIndex((n, i) => i > firstLate && marksFrontier(n) && isNodeDone(n, progress))
   const before = [], moved = [], after = []
   let gap = false
   path.forEach((n, i) => {
+    if (n.type === 'check') return
     if (!isNodeDone(n, progress)) { if (at >= 0 && i > at && isRequired(n)) gap = true; return }
     if (at < 0 || i < at) before.push(n)
     else (gap && n.anchor === false ? moved : after).push(n)
@@ -152,8 +162,8 @@ export function requiredTally(path, progress, { end = path.length } = {}) {
   return { done, total }
 }
 
-// Ziel an Index i erreicht? Alle Pflicht-Stationen SEINER Etappe davor sind erledigt oder
-// erlassen. Wer der Reihe nach spielt, hat dann auch alles davor; die Etappe allein zählt,
+// Ziel (oder Etappen-Check) an Index i erreicht? Alle Pflicht-Stationen SEINER Etappe davor
+// sind erledigt oder erlassen. Wer der Reihe nach spielt, hat dann auch alles davor; die Etappe allein zählt,
 // damit ein Gipfel aus der alten Ordnung (Fuji lag vor Tokyo) erreicht bleibt, obwohl
 // jetzt noch offene Etappen davor liegen.
 export function goalReached(path, i, progress, frontier = furthestDoneIndex(path, progress)) {
@@ -177,10 +187,14 @@ export function goalTally(path, goalId, progress) {
 //  'current' die eine empfohlene nächste Station (nextOpenIndex)
 //  'open'    nicht erledigt, aber frei spielbar: liegt VOR dem am weitesten erledigten
 //            Knoten (z. B. nach einer Umsortierung neu eingefügt) oder ist optional
-//            ('talk', Kurz-Test). Sperrt nie etwas.
-//  'waived'  Etappen-Check ('check'), an dem der Lernende schon vorbei ist: gilt als
-//            erlassen, wird nur angeboten („Stempel abholen") und nie gespeichert.
+//            ('talk'). Sperrt nie etwas.
 //  'locked'  noch nicht dran
+// Der Etappen-Check ('check') ist 'done', wenn er bestanden ist; 'locked', solange in seiner
+// Etappe Pflicht-Stationen fehlen (erlassene zählen nicht); sonst 'open' („Stempel
+// abholen“). Er wird nie 'current' und sperrt nie etwas. Einen eigenen Zustand „erlassen“
+// ('waived', bis Stufe 10 vorgesehen) braucht er nicht: Wer an einer Etappe schon vorbei
+// ist, dem sind ihre Lücken erlassen – ihr Check ist also von selbst 'open', freiwillig und
+// ohne Folgen. Ob die Etappe trotzdem schon gestempelt ist: lib/stageCheck.js: stageStamp.
 // Das Ziel ('goal') ist 'done', sobald seine Etappe geschafft ist (goalReached), sonst
 // 'locked' – unabhängig davon, was nach ihm kommt.
 export function stationStates(path, progress) {
@@ -192,10 +206,10 @@ export function stationStates(path, progress) {
       return goalReached(path, i, progress, frontier) ? 'done' : 'locked'
     }
     if (isNodeDone(n, progress)) return 'done'
+    if (n.type === 'check') return goalReached(path, i, progress, frontier) ? 'open' : 'locked'
     if (n.optional) return 'open'
     if (i === current) return 'current'
-    if (i < frontier) return n.type === 'check' ? 'waived' : 'open'
-    return 'locked'
+    return i < frontier ? 'open' : 'locked'
   })
 }
 
@@ -216,7 +230,7 @@ export function mapStates(path, states) {
 }
 
 // Zustände, in denen eine Station antippbar ist (das Ziel ausgenommen).
-export const PLAYABLE_STATES = new Set(['done', 'current', 'open', 'waived'])
+export const PLAYABLE_STATES = new Set(['done', 'current', 'open'])
 
 // ─── Karten-Geometrie ────────────────────────────────────────────────────────
 // Zickzack-Spur: jede Station bekommt (x, y) und ihre Größe (nodeSize → R und GAP =
@@ -284,9 +298,9 @@ export function layoutMap(path, states, opts = {}) {
 // ─── Einklappen erledigter Welten ────────────────────────────────────────────
 // Welten (Pfad-Index ihrer Überschrift), die eingeklappt werden dürfen: alle
 // Pflicht-Stationen erledigt (gleiche Zählung wie etappeProgress – erlassene zählen
-// nicht), keine Pflicht-Station 'current', 'open' (nachholbar, „NEU“) oder 'waived'
+// nicht), keine Pflicht-Station 'current' oder 'open' (nachholbar, „NEU“)
 // darin, und weder die Welt mit der aktuellen Station noch die direkt davor. Offene
-// OPTIONALE Stationen (freie Gespräche) hindern nicht: Sie sperren nie etwas und sind
+// OPTIONALE Stationen (freie Gespräche, Etappen-Check) hindern nicht: Sie sperren nie etwas und sind
 // nach dem Aufklappen weiter spielbar. Ohne current (alles geschafft) bleiben die
 // letzten beiden Welten offen. `states` = stationStates(path, progress).
 export function collapsibleWorlds(path, states, progress) {
@@ -301,7 +315,7 @@ export function collapsibleWorlds(path, states, progress) {
     if (j >= keepFrom || !w.total || w.done < w.total) return
     const end = j + 1 < worlds.length ? worlds[j + 1].start : path.length
     for (let i = w.start + 1; i < end; i++) {
-      if (isRequired(path[i]) && (states[i] === 'current' || states[i] === 'open' || states[i] === 'waived')) return
+      if (isRequired(path[i]) && (states[i] === 'current' || states[i] === 'open')) return
     }
     out.add(w.start)
   })

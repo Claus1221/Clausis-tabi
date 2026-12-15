@@ -7,6 +7,7 @@ import { WORD_BLOCKS } from '../data/words.js'
 import { GRAMMAR } from '../data/grammar.js'
 import { STORY_TOKENS, CHAPTER_BY_ID } from '../data/chapters.js'
 import { PATH } from '../data/path.js'
+import { STAGE_BY_ID } from '../data/stages.js'
 import { XP_PER_KANA, XP_PER_CARD, XP_PER_WORD, XP_PER_GRAMMAR, XP_PER_CHAPTER, XP_PER_DIALOG, XP_PER_TALK } from '../lib/xp.js'
 import { DIALOGS } from '../data/dialogs.js'
 import { TALK_BY_ID } from '../data/talks.js'
@@ -22,8 +23,8 @@ import { showReorderNote, REORDER_VERSION } from '../lib/reorder.js'
 import { talkForScene } from '../lib/talk.js'
 import { grammarKey, grammarKeys } from '../lib/grammarSrs.js'
 import { renderFuri, furiPlain } from '../lib/furigana.jsx'
-import { isNodeDone, requiredTally, pathNodeMeta } from '../lib/path.js'
-import { Emoji, Btn } from '../components/ui.jsx'
+import { requiredTally, pathNodeMeta, checkStageId } from '../lib/path.js'
+import { Emoji, Btn, NextStep } from '../components/ui.jsx'
 import { DrawCanvas } from '../components/kana.jsx'
 import { KanjiOrigin, StoryLine } from '../components/japanese.jsx'
 import { BuildStep } from '../components/BuildStep.jsx'
@@ -36,6 +37,9 @@ import { StationSheet } from '../components/reise/StationSheet.jsx'
 import { GoalSheet } from '../components/reise/GoalSheet.jsx'
 import { ReorderSheet } from '../components/reise/ReorderSheet.jsx'
 import { JourneyMap } from '../components/reise/JourneyMap.jsx'
+import { JourneyOverview } from '../components/reise/JourneyOverview.jsx'
+import { StageCheck } from '../components/reise/StageCheck.jsx'
+import { StoryJournal } from '../components/reise/StoryJournal.jsx'
 import { LessonPlayer, BlockCourse, GrammarLesson, DialogPlay } from './players.jsx'
 import TalkPlay from './talk.jsx'
 
@@ -328,7 +332,9 @@ export function practiceResult(moved, isChapter) {
   return `${n} in deinem Wiederholungsplan weitergerückt.${isChapter ? ' Das zählt für die Sterne dieses Kapitels.' : ''}`
 }
 
-function CardPractice({ keys: cardKeys, title, chapter = null, onClose }) {
+// onAgain (nach „Falsche Sätze üben“ aus dem Etappen-Check): zurück zum Check – dafür wurde
+// geübt, also ist das der nächste Schritt.
+function CardPractice({ keys: cardKeys, title, chapter = null, onAgain, onClose }) {
   const { progress, awardXp, scheduleNew } = useContext(ProgressCtx)
   // Kapitel: die Vokabeln und dazu die Satzkarten des Kapitels, die schon im Plan stehen
   // (eingeplant werden Satzkarten nur gestaffelt über TabiApp.jsx, nie hier).
@@ -412,62 +418,18 @@ function CardPractice({ keys: cardKeys, title, chapter = null, onClose }) {
 
       {(finished || keys.length === 0) ? (
         <div style={{ padding: '16px 20px', background: '#fff', borderTop: `1px solid ${C.washiDark}` }}>
-          <JourneyNext onClose={onClose} closeLabel="Fertig ✓"
-            skip={a => a.action === 'practice' && !!chapter && a.chapterId === chapter.id} />
+          {onAgain ? (
+            <NextStep step={{ action: 'check', label: 'Check nochmal versuchen' }} onGo={onAgain} onClose={onClose} closeLabel="Fertig ✓" />
+          ) : (
+            <JourneyNext onClose={onClose} closeLabel="Fertig ✓"
+              skip={a => a.action === 'practice' && !!chapter && a.chapterId === chapter.id} />
+          )}
         </div>
       ) : introStep ? (
         <div style={{ padding: '16px 20px', background: '#fff', borderTop: `1px solid ${C.washiDark}` }}>
           <Btn onClick={next} style={{ width: '100%' }}>Weiter →</Btn>
         </div>
       ) : null}
-    </div>
-  )
-}
-
-// Das Reise-Tagebuch: alle bisher freigeschalteten Kapitel der Reise am Stück.
-// Erzählt die Geschichte aus den abgeschlossenen Kapiteln (c1–c6) nach – also
-// genau das, was man unterwegs erlebt hat, samt der dort gelernten Sätze.
-function StoryJournal({ progress, onClose }) {
-  const beats = []
-  PATH.forEach(n => {
-    if (n.type !== 'chapter' || !isNodeDone(n, progress)) return
-    const c = CHAPTER_BY_ID[n.id]
-    if (!c) return
-    const story = c.steps.filter(s => s.kind === 'story')
-    if (story.length) beats.push({ id: c.id, title: c.title, story })
-  })
-
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: C.washi, display: 'flex', flexDirection: 'column', zIndex: 100 }}>
-      <div style={{ padding: '12px 16px', background: '#fff', borderBottom: `1px solid ${C.washiDark}`, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: C.textMuted }}>✕</button>
-        <h3 style={{ fontSize: 15, fontFamily: JP, color: C.indigo }}>📖 Deine Geschichte</h3>
-      </div>
-      <div style={{ flex: 1, overflow: 'auto', padding: 20 }}>
-        {beats.length === 0 ? (
-          <div style={{ textAlign: 'center', color: C.textMuted, marginTop: 40 }}>
-            <div style={{ fontSize: 44, marginBottom: 12 }}>📖</div>
-            <p style={{ lineHeight: 1.6 }}>Noch keine Kapitel. Schließe ein Kapitel auf deiner Reise ab – dann erzählt sich deine Geschichte hier Stück für Stück weiter.</p>
-          </div>
-        ) : beats.map((b, i) => (
-          <div key={b.id} style={{ marginBottom: 22 }}>
-            <div style={{ fontSize: 11, color: C.shu, fontWeight: 700, letterSpacing: 1, marginBottom: 6 }}>KAPITEL {i + 1}</div>
-            <h4 style={{ fontSize: 16, fontFamily: JP, color: C.indigo, margin: '0 0 10px' }}>{b.title}</h4>
-            {b.story.map((s, j) => (
-              <div key={j} style={{ marginBottom: 12 }}>
-                {s.jp && (
-                  <div style={{ background: `${C.indigo}0D`, borderRadius: 8, padding: 10, marginBottom: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 20, fontFamily: JP, color: C.sumi, lineHeight: 1.9 }}>{renderFuri(s.jp)}</span>
-                    <button onClick={() => speak(furiPlain(s.jp))} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, flexShrink: 0 }}>🔊</button>
-                  </div>
-                )}
-                {s.text && <p style={{ fontSize: 15, color: C.sumi, lineHeight: 1.7, margin: 0 }}>{s.text}</p>}
-              </div>
-            ))}
-            {i < beats.length - 1 && <div style={{ height: 1, background: C.washiDark, marginTop: 16 }} />}
-          </div>
-        ))}
-      </div>
     </div>
   )
 }
@@ -486,8 +448,10 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
   // → React stürzt ab (weiße Seite, vgl. ErrorBoundary.jsx).
   const [active, setActive] = useState(null)
   const [showStory, setShowStory] = useState(false)
+  const [showOverview, setShowOverview] = useState(false) // Etappen-Übersicht (Karte mit Stempeln)
+  const [mapTarget, setMapTarget] = useState(null)        // Etappe (Pfad-Index), zu der die Karte einmal scrollt
   const [sheet, setSheet] = useState(null)        // angetippte, bereits erledigte Station
-  const [practice, setPractice] = useState(null)  // laufende Karten-Übung { title, keys | chapter }
+  const [practice, setPractice] = useState(null)  // laufende Karten-Übung { title, keys | chapter, returnTo? }
   const [talk, setTalk] = useState(null)          // laufendes freies Gespräch (aus dem Heute-Kopf)
   const [reorderSeen, setReorderSeen] = useState(false) // Hinweis zur Neuordnung weggetippt (greift auch, wenn das Speichern scheitert)
   const wrapRef = useRef(null)
@@ -499,6 +463,13 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
     if (next.has(start)) next.delete(start); else next.add(start)
     return next
   }), [])
+  // „Zur Etappe“ aus der Übersicht: schließen, aufklappen, in der Karte hinscrollen.
+  const goToStage = start => {
+    setShowOverview(false)
+    setOpenWorlds(prev => (prev.has(start) ? prev : new Set(prev).add(start)))
+    setMapTarget(start)
+  }
+  const clearMapTarget = useCallback(() => setMapTarget(null), [])
 
   // ─ Wiedereinstieg nach einer Pause (lib/comeback.js) ─
   const cb = comebackState(progress)
@@ -553,7 +524,7 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
   const runAction = a => {
     if (!a) return
     if (a.action === 'review') onReview?.()
-    else if (a.action === 'next' && a.node) setActive(a.node)
+    else if ((a.action === 'next' || a.action === 'check') && a.node) setActive(a.node)
     else if (a.action === 'practice' && a.chapterId) setPractice(chapterPractice(CHAPTER_BY_ID[a.chapterId]))
     else if (a.action === 'talk' && a.talk) setTalk(a.talk)
   }
@@ -562,7 +533,7 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
   // dann oben auf der Reise).
   useEffect(() => {
     if (!initialAction) return
-    setActive(null); setPractice(null); setTalk(null); setSheet(null); setCbOverlay(null); setShowStory(false)
+    setActive(null); setPractice(null); setTalk(null); setSheet(null); setCbOverlay(null); setShowStory(false); setShowOverview(false)
     runAction(initialAction)
     onConsumeInitial?.()
   }, [initialAction]) // eslint-disable-line
@@ -612,6 +583,15 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
   // ─ Aktive Lektion als Vollbild-Overlay (nutzt bestehende Komponenten) ─
   if (active) {
     const close = () => setActive(null)
+    if (active.type === 'check') {
+      // Etappen-Check: speichert selbst (saveCheck). „Falsche Sätze üben“ ist die gewöhnliche
+      // Karten-Übung – sie bewegt wie überall nur fällige Karten und führt am Ende zum Check zurück.
+      const stageId = checkStageId(active)
+      return (
+        <StageCheck key={active.id} stageId={stageId} onClose={close}
+          onPractice={keys => { setActive(null); setPractice({ title: `Sätze aus: ${STAGE_BY_ID[stageId]?.title || ''}`, keys, returnTo: active }) }} />
+      )
+    }
     if (active.type === 'kana') {
       const lesson = KANA_LESSON_BY_ID[active.id]
       // hx1 bringt keine neuen Zeichen: XP nach den gelesenen Wörtern, keine Kana-Statistik.
@@ -682,12 +662,19 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
 
   // ─ Karten-Übung („Kurz üben“) als Vollbild-Overlay ─
   if (practice) {
-    return <CardPractice {...practice} onClose={() => setPractice(null)} />
+    const { returnTo, ...rest } = practice
+    return <CardPractice {...rest} onClose={() => setPractice(null)}
+      onAgain={returnTo ? () => { setPractice(null); setActive(returnTo) } : undefined} />
   }
 
   return (
     <div ref={wrapRef} style={{ paddingBottom: 8 }}>
       {showStory && <StoryJournal progress={progress} onClose={() => setShowStory(false)} />}
+      {showOverview && (
+        <JourneyOverview path={PATH} progress={progress} settings={settings} comeback={cb.pending}
+          onStage={s => goToStage(s.start)} onCheck={node => { setShowOverview(false); setActive(node) }}
+          onClose={() => setShowOverview(false)} />
+      )}
       {cbOverlay === 'recap' && (
         <StoryRecap beats={beats} onClose={() => setCbOverlay(null)}
           onDone={() => { markStep('recap'); setCbOverlay(null) }} />
@@ -703,11 +690,11 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
           }} />
       )}
       {/* Einmalig nach der Neuordnung in Etappen; der Wiedereinstieg hat Vorrang. */}
-      {!reorderSeen && !sheet && !cbOverlay && !showStory && showReorderNote(progress, settings, cb) && (
+      {!reorderSeen && !sheet && !cbOverlay && !showStory && !showOverview && showReorderNote(progress, settings, cb) && (
         <ReorderSheet onClose={() => { setReorderSeen(true); saveSettings?.({ seenReorder: REORDER_VERSION }) }} />
       )}
       {sheet?.type === 'goal' && (
-        <GoalSheet node={sheet} path={PATH} progress={progress} onClose={() => setSheet(null)} />
+        <GoalSheet node={sheet} path={PATH} progress={progress} settings={settings} onClose={() => setSheet(null)} />
       )}
       {sheet && sheet.type !== 'goal' && (
         <StationSheet node={sheet} progress={progress} aiReady={aiReady}
@@ -752,13 +739,14 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
       )}
       {/* Aktive Tage dieser Woche stehen nur in Mein Japanisch → Statistik (Stufe 4:
           Level und Streak-Ersatz je nur an einer Stelle). */}
-      <TodayInfo doneCount={doneCount} total={requiredTotal} onStory={() => setShowStory(true)} />
+      <TodayInfo doneCount={doneCount} total={requiredTotal} onStory={() => setShowStory(true)} onOverview={() => setShowOverview(true)} />
 
       {/* Karte (Spur, Kulisse, „Zu meiner Station“) */}
       <JourneyMap path={PATH} progress={progress} aiReady={aiReady}
         onStart={setActive} onSheet={setSheet} onTalk={setTalk}
         autoScroll={autoScrollRef.current} onAutoScrolled={() => { autoScrollRef.current = false }}
-        expanded={openWorlds} onToggleWorld={toggleWorld} />
+        expanded={openWorlds} onToggleWorld={toggleWorld} settings={settings}
+        scrollToWorld={mapTarget} onScrolledToWorld={clearMapTarget} />
     </div>
   )
 }

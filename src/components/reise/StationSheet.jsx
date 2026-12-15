@@ -2,8 +2,10 @@ import { C, JP } from '../../theme.js'
 import { CHAPTER_BY_ID } from '../../data/chapters.js'
 import { TALK_BY_ID } from '../../data/talks.js'
 import { talkGate } from '../../lib/talk.js'
-import { pathNodeMeta } from '../../lib/path.js'
+import { STAGE_BY_ID } from '../../data/stages.js'
+import { pathNodeMeta, checkStageId } from '../../lib/path.js'
 import { chapterStarsShown, newChapterWords } from '../../lib/chapters.js'
+import { stageStamp } from '../../lib/stageCheck.js'
 import { stationCardSummary } from '../../lib/today.js'
 import { cardCount } from '../../lib/reviewPlan.js'
 import { Btn, Stars } from '../ui.jsx'
@@ -29,10 +31,13 @@ const STAR_HINT = [
   'Gemeistert! Du beherrschst die Vokabeln dieses Kapitels. ⛩',
 ]
 
+// Etappen-Check: bestanden → Stempel, bestes Ergebnis, „Check wiederholen“.
+
 // `now` nur für Tests (Fälligkeit der Karten).
 export function StationSheet({ node, progress, now, aiReady = false, onReplay, onPractice, onClose }) {
   const meta = pathNodeMeta(node)
   if (node.type === 'talk') return <TalkSheet node={node} meta={meta} progress={progress} aiReady={aiReady} onReplay={onReplay} onClose={onClose} />
+  if (node.type === 'check') return <CheckSheet node={node} meta={meta} progress={progress} onReplay={onReplay} onClose={onClose} />
   const chapter = node.type === 'chapter' ? CHAPTER_BY_ID[node.id] : null
   const stars = chapter ? chapterStarsShown(chapter, progress) : 0
   const newWordsCount = chapter ? newChapterWords(chapter, progress).length : 0
@@ -93,6 +98,24 @@ export function SheetHead({ meta }) {
     <div style={{ fontSize: 11, color: C.shu, fontWeight: 700, letterSpacing: 1, marginBottom: 4 }}>{meta.kind.toUpperCase()}</div>
     <h3 style={{ fontSize: 18, fontFamily: JP, color: C.indigo, margin: '0 0 12px' }}>{meta.label}</h3>
   </>)
+}
+
+// Bestandener Etappen-Check.
+function CheckSheet({ node, meta, progress, onReplay, onClose }) {
+  const stage = STAGE_BY_ID[checkStageId(node)]
+  const best = progress?.checks?.[checkStageId(node)]?.best
+  const faded = stageStamp(checkStageId(node), progress) === 'faded'
+  return (
+    <SheetFrame label={meta.label} onClose={onClose}>
+      <SheetHead meta={meta} />
+      <div style={{ marginBottom: 18 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: C.shu, marginBottom: 4 }}>印 {faded ? 'Stempel verblasst' : 'gestempelt'}{best != null && ` · bestes Ergebnis ${best} %`}</div>
+        {stage && <p style={{ fontSize: 14, color: C.sumi, lineHeight: 1.6, margin: 0 }}>{stage.canDo}</p>}
+        {faded && <p style={{ fontSize: 13, color: C.textMuted, lineHeight: 1.6, margin: '6px 0 0' }}>Ein bestandener Check macht ihn wieder frisch.</p>}
+      </div>
+      <Btn variant="secondary" onClick={onReplay} style={{ width: '100%' }}>{faded ? '印 Stempel auffrischen' : '↻ Check wiederholen'}</Btn>
+    </SheetFrame>
+  )
 }
 
 // Freies Gespräch auf der Reise: optional, ohne Karteikarten.

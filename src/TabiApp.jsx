@@ -9,6 +9,7 @@ import { completedKanaList } from './lib/kanaStats.js'
 import { learnedWordKanji } from './data/words.js'
 import { comebackState } from './lib/comeback.js'
 import { sentencesToSchedule } from './lib/sentences.js'
+import { completeStages } from './lib/stageCheck.js'
 
 // Die drei Tab-Screens und die Einstellungen werden lazy geladen → jeder ist ein
 // eigener Code-Chunk (kleinerer Erst-Download, schnellerer Start). Aufbau-Doku:
@@ -28,7 +29,7 @@ export default function TabiApp() {
   const [uebenMode, setUebenMode] = useState(null)  // gewünschter Übungsmodus beim Tab-Wechsel
   const [reiseAction, setReiseAction] = useState(null) // einmalige Aktion für die Reise (NextStep)
   const { user, recheckAccess } = useAuth()
-  const { progress, loading, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset } = useProgress(user?.uid, 'ja', { onDenied: recheckAccess })
+  const { progress, loading, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, saveCheck, initSetting, reset } = useProgress(user?.uid, 'ja', { onDenied: recheckAccess })
   const settings = getSettings(progress)
 
   // Neu gelernte Kana/Wörter in den Wiederholungsplan einplanen (und bereits
@@ -58,6 +59,13 @@ export default function TabiApp() {
     if (comebackState(progress, localDate()).startNeeded) startComeback()
   }, [progress.xpByDate, progress.lastActive, progress.comebackAt])
 
+  // Einmalig beim ersten Start mit Etappen-Checks (Stufe 11): Etappen, die schon fertig
+  // sind, behalten ihren Stempel ohne Check (settings.stampedAtLaunch, lib/stageCheck.js).
+  // initSetting schreibt nur, wenn das Feld fehlt und der Server-Stand bekannt ist.
+  useEffect(() => {
+    if (!loading && progress.settings?.stampedAtLaunch === undefined) initSetting('stampedAtLaunch', completeStages)
+  }, [loading, progress]) // eslint-disable-line
+
   // Die eine Wiederholung lebt an einem Ort (Üben). Jeder Wiederholen-Knopf der
   // App (Heute-Kopf der Reise, Üben) startet dieselbe gedeckelte, priorisierte
   // Sitzung (lib/reviewPlan.js). settings.standardReview wird nicht mehr gelesen.
@@ -67,7 +75,7 @@ export default function TabiApp() {
   // Nächster Schritt aus einem Abschluss-Bildschirm (<NextStep>, components/JourneyNext.jsx):
   // führt eine Aktion aus lib/today.js: nextAction aus – an EINER Stelle für alle Abschlüsse.
   //   'review'                              → Üben-Tab, die eine Wiederholung
-  //   'comeback' · 'next' · 'practice' · 'talk' → Reise-Tab; ReiseScreen führt sie dort aus
+  //   'comeback' · 'next' · 'practice' · 'talk' · 'check' → Reise-Tab; ReiseScreen führt sie dort aus
   //                                           wie den Klick im Heute-Kopf (initialAction)
   //   'rest'                                → nichts (kein Ziel; Regel: state/NavContext.js)
   // Ein offenes Vollbild-Overlay schließt sich dabei: beim Tab-Wechsel durch das Neu-
@@ -90,7 +98,7 @@ export default function TabiApp() {
   }
 
   return (
-    <ProgressCtx.Provider value={{ progress, settings, loading, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset }}>
+    <ProgressCtx.Provider value={{ progress, settings, loading, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, saveCheck, reset }}>
     <NavCtx.Provider value={{ go }}>
     <div className="app-shell" style={{
       maxWidth: 480, margin: '0 auto', height: '100vh',

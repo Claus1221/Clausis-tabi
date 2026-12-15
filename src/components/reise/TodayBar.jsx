@@ -45,18 +45,21 @@ export function TodayBar({ action, onPrimary, onSecondary }) {
   )
 }
 
-// Kompakte Zeile unter dem Kopf (scrollt mit): Geschichte und erledigte Stationen.
+// Kompakte Zeile unter dem Kopf (scrollt mit): Geschichte, Etappen-Übersicht und erledigte
+// Stationen.
 // Die aktiven Tage dieser Woche (Streak-Ersatz) stehen nur in Mein Japanisch → Statistik.
-export function TodayInfo({ doneCount, total, onStory }) {
+export function TodayInfo({ doneCount, total, onStory, onOverview }) {
   const pct = total ? Math.round(doneCount / total * 100) : 0
+  const chip = {
+    display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32,
+    background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 999,
+    padding: '4px 12px', fontSize: 12, fontWeight: 600, color: C.indigo, fontFamily: 'inherit', cursor: 'pointer',
+  }
   return (
     <div style={{ padding: '8px 12px 10px', position: 'relative', zIndex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 12px', fontSize: 12, color: C.textMuted }}>
-        <button onClick={onStory} style={{
-          display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32,
-          background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 999,
-          padding: '4px 12px', fontSize: 12, fontWeight: 600, color: C.indigo, fontFamily: 'inherit', cursor: 'pointer',
-        }}>📖 Deine Geschichte</button>
+        <button onClick={onStory} style={chip}>📖 Deine Geschichte</button>
+        {onOverview && <button onClick={onOverview} style={chip}>🗺 Übersicht</button>}
         <span>{doneCount} / {total} Stationen erledigt</span>
       </div>
       <div aria-hidden="true" style={{ height: 3, background: C.washiDark, borderRadius: 2, overflow: 'hidden', marginTop: 8 }}>

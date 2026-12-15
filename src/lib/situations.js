@@ -6,7 +6,7 @@ import { talkForScene, talkGate } from './talk.js'
 // ─── Situationen im Üben-Tab: welche Szene ist spielbar? ─────────────────────
 // Reine Funktion (kein React). Freigeschaltet wird nach DENSELBEN Pfadzuständen wie
 // auf der Reise (lib/path.js: stationStates): eine Szene ist spielbar, wenn ihr
-// Pfad-Knoten in PLAYABLE_STATES liegt ('done', 'current', 'open', 'waived').
+// Pfad-Knoten in PLAYABLE_STATES liegt ('done', 'current', 'open').
 // Früher galt im Üben-Tab eine eigene Regel (DIALOGS-Reihenfolge + dialogGate) –
 // dadurch konnte eine Szene dort offen und auf der Reise gesperrt sein (d6/d7).
 //

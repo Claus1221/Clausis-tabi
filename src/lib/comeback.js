@@ -362,8 +362,8 @@ export function quickTestDone(progress, at) {
 
 // Etappen-Status, der für die laufende (oder heute erkannte) Rückkehr gilt: nur aus einem
 // Kurz-Test ab deren comebackAt. Ein „auffrischen“ von einer früheren Rückkehr soll nicht
-// bei jeder späteren wieder auftauchen und Karten ins Deck ziehen. (Die Etappen-Checks
-// aus Schritt 11 können eine eigene Regel bekommen.)
+// bei jeder späteren wieder auftauchen und Karten ins Deck ziehen. (Auf dem Stempel hebt ein
+// seither bestandener Etappen-Check es auf: lib/stageCheck.js: stageStamps.)
 // Auch innerhalb davon gelten nur die Welten, die dieser Test geprüft hat (etappeStatusKeys):
 // etappeStatus wird per Deep-Merge geschrieben, Welten älterer Tests bleiben in der Map.
 // Ohne etappeStatusKeys (Lernstand von vor diesem Feld) gilt die ganze Map.

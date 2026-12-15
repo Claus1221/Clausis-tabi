@@ -5,7 +5,8 @@ import { TALK_BY_ID } from '../../data/talks.js'
 import { chapterStarsShown } from '../../lib/chapters.js'
 import { talkGate } from '../../lib/talk.js'
 import { sceneTorii, buildBackdrop, roadPath, STATE_PALETTE } from '../../lib/scene.jsx'
-import { pathNodeMeta, stationStates, mapStates, layoutMap, goalStars, etappeProgress, collapsibleWorlds, formatStars, PLAYABLE_STATES } from '../../lib/path.js'
+import { pathNodeMeta, stationStates, mapStates, layoutMap, goalStars, etappeProgress, collapsibleWorlds, formatStars, checkStageId, PLAYABLE_STATES } from '../../lib/path.js'
+import { stageStamps, isStamped, checkNodeOf } from '../../lib/stageCheck.js'
 import { Emoji, Stars, hasEmoji } from '../ui.jsx'
 
 // ─── Reise-Karte (Spur) ──────────────────────────────────────────────────────
@@ -14,7 +15,7 @@ import { Emoji, Stars, hasEmoji } from '../ui.jsx'
 // Größen (lib/path.js: nodeSize/pathNodeMeta), Nebel über der fernen Zukunft und
 // eingeklappten erledigten Welten. Overlays (Lektionen, Sheets, Wiedereinstieg)
 // bleiben in reise.jsx – die Karte meldet nur, was angetippt wurde:
-//   onStart(node)  Station direkt starten (current/open/waived)
+//   onStart(node)  Station direkt starten (current/open – auch der Etappen-Check)
 //   onSheet(node)  Sheet öffnen (erledigte Station, Talk mit Hinweis, Ziel-Rückschau)
 //   onTalk(talk)   freies Gespräch direkt starten (Szene gemeistert, KI-Key da)
 // autoScroll: beim Einhängen einmal zur aktuellen Station scrollen (reise.jsx steuert,
@@ -22,6 +23,10 @@ import { Emoji, Stars, hasEmoji } from '../ui.jsx'
 // expanded / onToggleWorld: vom Lernenden aufgeklappte Welten (Pfad-Index der
 // Überschrift); der Zustand lebt in reise.jsx, damit er Overlays übersteht, wird aber
 // nicht gespeichert.
+// scrollToWorld / onScrolledToWorld: Pfad-Index einer Überschrift, zu der die Karte einmal
+// scrollt („Zur Etappe“ aus der Etappen-Übersicht).
+// Stempel (lib/stageCheck.js: stageStamps): 印 in der Überschrift, wenn die Etappe gestempelt
+// ist; wartet der Check, zeigt die eingeklappte Zeile „印 Stempel abholen“ als eigenen Knopf.
 
 // Wie viele gesperrte Stationen nach der aktuellen noch ihren Titel zeigen.
 const REVEAL_LOCKED = 3
@@ -35,7 +40,7 @@ const faceSize = (size, text) => {
   return len > 1 ? 10 : 13
 }
 
-export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, onTalk, autoScroll = false, onAutoScrolled, expanded, onToggleWorld }) {
+export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, onTalk, autoScroll = false, onAutoScrolled, expanded, onToggleWorld, settings, scrollToWorld = null, onScrolledToWorld }) {
   const currentRef = useRef(null)
   const [currentEl, setCurrentEl] = useState(null) // Element der current-Station (für „Zu meiner Station“)
   const [currentOff, setCurrentOff] = useState(false) // current-Station gerade außer Sicht
@@ -51,6 +56,13 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
     try { currentRef.current?.scrollIntoView({ block: 'center' }) } catch (e) { /* egal */ }
     onAutoScrolled?.()
   }, []) // eslint-disable-line
+
+  // „Zur Etappe“: zur Überschrift scrollen (sie ist im selben Render aufgeklappt worden).
+  useEffect(() => {
+    if (scrollToWorld == null) return
+    try { mapRef.current?.querySelector(`[data-world-start="${scrollToWorld}"]`)?.scrollIntoView({ block: 'start' }) } catch (e) { /* egal */ }
+    onScrolledToWorld?.()
+  }, [scrollToWorld]) // eslint-disable-line
 
   // Kartenbreite messen. Die Kulisse wird in genau dieser Breite gezeichnet statt einer
   // festen 400er-Fläche, die auf das Gerät gestreckt würde (Kreise → Ellipsen).
@@ -87,14 +99,15 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
     // Talk-Knoten zeichnen sich gesperrt, solange ihre Szene noch nicht erreicht ist.
     const shown = mapStates(path, states)
     const geo = layoutMap(path, shown, { collapsed, fog: REVEAL_LOCKED })
-    // Fortschritt je Welt (Pflicht-Stationen wie requiredTally) und offene optionale
-    // Stationen (für die eingeklappte Zeile: „🗣 2 frei“ = noch freie Gespräche darin).
+    // Fortschritt je Welt (Pflicht-Stationen wie requiredTally), Stempel und offene freie
+    // Gespräche (für die eingeklappte Zeile: „🗣 2 frei“).
     const etappen = etappeProgress(path, progress, starsOf)
+    const stamps = stageStamps(progress, settings, { path })
     const byStart = Object.fromEntries(etappen.map((e, j) => {
       const end = j + 1 < etappen.length ? etappen[j + 1].start : path.length
       let optOpen = 0
-      for (let i = e.start + 1; i < end; i++) if (path[i].optional && states[i] === 'open') optOpen++
-      return [e.start, { ...e, optOpen }]
+      for (let i = e.start + 1; i < end; i++) if (path[i].type === 'talk' && states[i] === 'open') optOpen++
+      return [e.start, { ...e, optOpen, stamp: stamps[e.etappe || e.world], checkNode: checkNodeOf(e.etappe, path) }]
     }))
     // Sterne für Ziel-Knoten (z. B. Gipfel): gerundeter Schnitt der Kapitel-Sterne im
     // Pfad-Abschnitt bis zu diesem Ziel – spiegelt, wie gut die Reise bis dahin sitzt.
@@ -102,9 +115,9 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
     const starsById = {}
     for (const n of geo.laid) if (n.node.type === 'chapter' && n.state === 'done') starsById[n.node.id] = starsOf(n.node.id)
     const metaByIdx = Object.fromEntries(geo.laid.map(n => [n.idx, pathNodeMeta(n.node)]))
-    return { ...geo, collapsible, byStart, goalStarsById, starsById, metaByIdx }
-  }, [path, progress, expanded])
-  const { laid, headers, bands, trackH, collapsible, byStart, goalStarsById, starsById, metaByIdx } = map
+    return { ...geo, collapsible, byStart, goalStarsById, starsById, metaByIdx, stamps }
+  }, [path, progress, expanded, settings])
+  const { laid, headers, bands, trackH, collapsible, byStart, goalStarsById, starsById, metaByIdx, stamps } = map
   const road = roadPath(laid.map(n => [n.x, n.y]))
   const goal = laid.find(n => n.node.type === 'goal')
   const current = laid.find(n => n.state === 'current')   // nächste offene Station
@@ -142,6 +155,11 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
   }
 
   const pill = { display: 'inline-block', background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 16, padding: '4px 14px', maxWidth: 300, boxSizing: 'border-box' }
+  // 印 der gestempelten Etappe (verblasst, wenn sie aufgefrischt werden sollte).
+  const seal = e => isStamped(e?.stamp) && (
+    <span data-stamp={e.stamp} title={e.stamp === 'faded' ? 'Stempel verblasst – auffrischen' : 'gestempelt'}
+      style={{ display: 'inline-block', fontFamily: JP, fontSize: 10, lineHeight: '15px', width: 15, textAlign: 'center', borderRadius: 4, background: C.shu, color: '#fff', marginRight: 6, opacity: e.stamp === 'faded' ? 0.45 : 1 }}>印</span>
+  )
   const tally = e => e && e.total > 0 ? `${e.done}/${e.total}` : ''
 
   return (<>
@@ -188,11 +206,13 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
           const e = byStart[h.start]
           const starTxt = e?.stars != null ? `⭐ ${formatStars(e.stars)}` : ''
           if (h.collapsed) {
+            const ready = e?.stamp === 'ready' && e.checkNode
             return (
-              <div key={h.start} style={{ position: 'absolute', left: 0, right: 0, top: h.y + 4, textAlign: 'center', zIndex: 3 }}>
+              <div key={h.start} data-world-start={h.start} style={{ position: 'absolute', left: 0, right: 0, top: h.y + 4, textAlign: 'center', zIndex: 3, scrollMarginTop: 72 }}>
                 <button type="button" data-world-collapsed={h.start} onClick={() => onToggleWorld?.(h.start)} aria-expanded="false" className="tabi-press"
                   style={{ ...pill, width: 300, padding: '6px 14px', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', display: 'block', margin: '0 auto', background: 'rgba(255,255,255,0.94)' }}>
-                  <span style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: ready ? 130 : 0 }}>
+                    {seal(e)}
                     <span style={{ fontFamily: JP, fontSize: 14, color: C.indigo, marginRight: 6 }}>{h.world}</span>
                     <span style={{ fontSize: 11, color: C.textMuted }}>{h.sub}</span>
                   </span>
@@ -206,6 +226,13 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
                     <span style={{ color: C.indigo, fontWeight: 700 }}>aufklappen ▾</span>
                   </span>
                 </button>
+                {/* eigener Knopf NEBEN dem Aufklappen (nie Knopf im Knopf) */}
+                {ready && (
+                  <button type="button" data-stamp-ready={h.start} onClick={() => onStart?.(e.checkNode)} className="tabi-press"
+                    style={{ position: 'absolute', top: -5, right: 14, minHeight: 32, padding: '4px 10px', borderRadius: 999, border: '2px solid #C9A040', background: '#FFF8E6', color: '#7A5A14', fontSize: 11, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                    印 Stempel abholen
+                  </button>
+                )}
               </div>
             )
           }
@@ -213,10 +240,11 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
           // Überschriften im Nebel bleiben lesbar (Orientierung: was kommt), nur blasser.
           const inFog = fogTop != null && h.y > fogTop
           return (
-            <div key={h.start} style={{ position: 'absolute', left: 0, right: 0, top: h.y, textAlign: 'center', zIndex: 3, opacity: inFog ? 0.7 : 1 }}>
+            <div key={h.start} data-world-start={h.start} style={{ position: 'absolute', left: 0, right: 0, top: h.y, textAlign: 'center', zIndex: 3, opacity: inFog ? 0.7 : 1, scrollMarginTop: 72 }}>
               <span style={pill}>
                 {/* eine Zeile (lange Untertitel mit …), damit die Kopfzeile in HEADER_H passt */}
                 <span style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {seal(e)}
                   <span style={{ fontFamily: JP, fontSize: 14, color: C.indigo, marginRight: 6 }}>{h.world}</span>
                   <span style={{ fontSize: 11, color: C.textMuted }}>{h.sub}</span>
                 </span>
@@ -241,10 +269,15 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
           const meta = metaByIdx[n.idx]
           const [bg, edge] = STATE_PALETTE[n.state] || STATE_PALETTE.locked
           const locked = !PLAYABLE_STATES.has(n.state)
-          const catchUp = n.state === 'open' || n.state === 'waived' // nachholbar, sperrt nichts
+          const catchUp = n.state === 'open' // nachholbar oder optional, sperrt nichts
           const isGoal = n.node.type === 'goal'
           // Freies Gespräch: klein, gestrichelt, „optional“ – sperrt nie etwas.
           const isTalk = n.node.type === 'talk'
+          // Etappen-Check: eckiges Siegel statt Kreis. Ist die Etappe schon gestempelt (vor
+          // Einführung der Checks fertig), ist er „freiwillig“ und gestrichelt – außer der
+          // Stempel ist verblasst: dann frischt der Check ihn auf.
+          const isCheck = n.node.type === 'check'
+          const checkVoluntary = isCheck && isStamped(stamps[checkStageId(n.node)])
           const fogged = n.fogged
           const Rr = n.R
           const doneChapter = n.node.type === 'chapter' && n.state === 'done'
@@ -258,8 +291,9 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
               style={{ position: 'absolute', left: n.x, top: n.y - Rr, transform: 'translateX(-50%)', width: 140, textAlign: 'center', zIndex: fogged ? 1 : 3 }}>
               <button type="button" onClick={() => tap(n)} disabled={!tappable} aria-label={fogged ? 'Gesperrte Station' : meta.label}
                 style={{
-                  position: 'relative', width: 2 * Rr, height: 2 * Rr, borderRadius: '50%',
-                  background: bg, border: `${n.size === 'small' ? 2 : 3}px ${isTalk && n.state !== 'done' ? 'dashed' : 'solid'} ${edge}`,
+                  position: 'relative', width: 2 * Rr, height: 2 * Rr, borderRadius: isCheck && !fogged ? 12 : '50%',
+                  background: isCheck && n.state === 'done' ? C.shu : bg,
+                  border: `${n.size === 'small' ? 2 : 3}px ${(isTalk || checkVoluntary) && n.state !== 'done' ? 'dashed' : 'solid'} ${isCheck && n.state === 'done' ? '#B23A2B' : edge}`,
                   cursor: tappable ? 'pointer' : 'default',
                   boxShadow: n.state === 'current' ? `0 0 0 6px ${C.shu}28` : 'none',
                   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0,
@@ -302,9 +336,13 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
                     <span data-talk-node={n.node.id} style={{ background: 'rgba(239,235,224,0.85)', color: C.textMuted, border: `1px dashed ${C.textMuted}`, fontSize: 9, fontWeight: 700, padding: '1px 8px', borderRadius: 10 }}>
                       OPTIONAL
                     </span>
+                  ) : checkVoluntary ? (
+                    <span style={{ background: 'rgba(239,235,224,0.85)', color: C.textMuted, border: `1px dashed ${C.textMuted}`, fontSize: 9, fontWeight: 700, padding: '1px 8px', borderRadius: 10 }}>
+                      {stamps[checkStageId(n.node)] === 'faded' ? 'STEMPEL AUFFRISCHEN' : 'FREIWILLIG'}
+                    </span>
                   ) : (
                     <span style={{ background: '#C9A040', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 9px', borderRadius: 10 }}>
-                      {n.state === 'waived' ? 'STEMPEL' : 'NEU'}
+                      {isCheck ? 'STEMPEL ABHOLEN' : 'NEU'}
                     </span>
                   )}
                 </div>

@@ -8,7 +8,7 @@ import { createContext } from 'react'
 export const NavCtx = createContext({ go: null })
 
 // Wohin führt eine Aktion aus nextAction? → 'ueben' | 'reise' | null (kein Ziel).
-//   'review' → Üben (die eine Wiederholung); 'comeback' · 'next' · 'practice' · 'talk' → Reise,
+//   'review' → Üben (die eine Wiederholung); 'comeback' · 'next' · 'practice' · 'talk' · 'check' → Reise,
 //   dort ausgeführt wie der Klick im Heute-Kopf; 'rest' → nichts.
 export function navTarget(a) {
   if (!a || !a.action || a.action === 'rest') return null

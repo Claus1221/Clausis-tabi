@@ -8,10 +8,12 @@
 // Überschrift: { world, sub, theme, etappe } – world/sub = Ort und Titel der Etappe,
 // etappe = ID in data/stages.js, theme = Kulisse (lib/scene.jsx: SCENE_THEME_NAMES:
 // country | mountain | city | garden). Station: { type, id } mit type 'kana' | 'word' |
-// 'grammar' | 'chapter' | 'dialog' | 'talk' | 'goal' (optional: true = blockiert nie).
+// 'grammar' | 'chapter' | 'dialog' | 'talk' | 'goal' | 'check' (optional: true = blockiert nie).
 // 'talk' = freies KI-Gespräch direkt nach seiner Szene (ID wie in data/talks.js,
 // 't-<Szenen-ID>'), immer optional: Es braucht einen eigenen API-Key und zählt weder zum
 // Stand noch als Hauptstation (lib/path.js, lib/today.js).
+// 'check' = Etappen-Check (ID 'check-<Etappe>'), letzter Knoten jeder Etappe, ebenfalls
+// immer optional: Er bringt den Stempel, blockiert die Reise aber nie (lib/stageCheck.js).
 //
 // IDs NIE umbenennen oder löschen – der Lernstand hängt an ihnen (Schnappschuss in
 // path.test.js). Umsortieren ist erlaubt: was vor den bisherigen Stand rückt, wird
@@ -47,6 +49,7 @@ export const PATH = [
   { type: 'grammar', id: 'g8' },
   { type: 'dialog', id: 'd1' },
   { type: 'talk', id: 't-d1', optional: true },
+  { type: 'check', id: 'check-e1', optional: true },
   { world: '新宿', sub: 'Hotel & Tokyo', theme: 'city', etappe: 'e2' },
   { type: 'kana', id: 'h5' },
   { type: 'kana', id: 'h6' },
@@ -66,6 +69,7 @@ export const PATH = [
   { type: 'dialog', id: 'd3' },
   { type: 'talk', id: 't-d3', optional: true },
   { type: 'dialog', id: 'dr1' },
+  { type: 'check', id: 'check-e2', optional: true },
   { world: '食堂', sub: 'Essen gehen', theme: 'city', etappe: 'e3' },
   { type: 'kana', id: 'k1' },
   { type: 'kana', id: 'k2' },
@@ -84,6 +88,7 @@ export const PATH = [
   { type: 'dialog', id: 'd5' },
   { type: 'talk', id: 't-d5', optional: true },
   { type: 'dialog', id: 'dr2' },
+  { type: 'check', id: 'check-e3', optional: true },
   { world: '駅', sub: 'Unterwegs', theme: 'city', etappe: 'e4' },
   { type: 'kana', id: 'k4' },
   { type: 'kana', id: 'k5' },
@@ -96,6 +101,7 @@ export const PATH = [
   { type: 'dialog', id: 'd6' },
   { type: 'talk', id: 't-d6', optional: true },
   { type: 'grammar', id: 'g11' },
+  { type: 'check', id: 'check-e4', optional: true },
   { world: '浅草', sub: 'Sehenswürdiges', theme: 'garden', etappe: 'e5' },
   { type: 'kana', id: 'k6' },
   { type: 'kana', id: 'k7' },
@@ -106,6 +112,7 @@ export const PATH = [
   { type: 'chapter', id: 'c13' },
   { type: 'grammar', id: 'g27' },
   { type: 'chapter', id: 'c14' },
+  { type: 'check', id: 'check-e5', optional: true },
   { world: 'コンビニ', sub: 'Zahlen & Einkaufen', theme: 'city', etappe: 'e6' },
   { type: 'kana', id: 'k8' },
   { type: 'word', id: 'wb5' },
@@ -116,6 +123,7 @@ export const PATH = [
   { type: 'chapter', id: 'c15' },
   { type: 'dialog', id: 'd8' },
   { type: 'talk', id: 't-d8', optional: true },
+  { type: 'check', id: 'check-e6', optional: true },
   { world: '富士', sub: 'Ausflug zum Fuji', theme: 'mountain', etappe: 'e7' },
   { type: 'kana', id: 'k9' },
   { type: 'kana', id: 'k10' },
@@ -128,6 +136,7 @@ export const PATH = [
   { type: 'chapter', id: 'c5' },
   { type: 'chapter', id: 'c6' },
   { type: 'goal', id: 'fuji' },
+  { type: 'check', id: 'check-e7', optional: true },
   { world: '友達', sub: 'Mit Yuki unterwegs', theme: 'garden', etappe: 'e8' },
   { type: 'grammar', id: 'g12' },
   { type: 'chapter', id: 'c17' },
@@ -141,6 +150,7 @@ export const PATH = [
   { type: 'chapter', id: 'c20' },
   { type: 'chapter', id: 'c21' },
   { type: 'chapter', id: 'c22' },
+  { type: 'check', id: 'check-e8', optional: true },
   { world: '祭り', sub: 'Das Sommerfest', theme: 'garden', etappe: 'e9' },
   { type: 'grammar', id: 'g16' },
   { type: 'grammar', id: 'g17' },
@@ -158,9 +168,11 @@ export const PATH = [
   { type: 'grammar', id: 'g30' },
   { type: 'grammar', id: 'g22' },
   { type: 'chapter', id: 'c28' },
+  { type: 'check', id: 'check-e9', optional: true },
   { world: '空港', sub: 'Abschied', theme: 'country', etappe: 'e10' },
   { type: 'grammar', id: 'g31' },
   { type: 'dialog', id: 'd9' },
   { type: 'talk', id: 't-d9', optional: true },
   { type: 'chapter', id: 'c16' },
+  { type: 'check', id: 'check-e10', optional: true },
 ].map(n => (n.type && NO_ANCHOR.has(n.id) ? { ...n, anchor: false } : n))

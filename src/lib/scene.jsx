@@ -395,5 +395,4 @@ export const STATE_PALETTE = {
   current: ['#DA4A38', '#B23A2B'],
   locked: ['#E0DAC8', '#C7BFA9'],
   open: ['#E9C46A', '#C9A040'],    // nachholbar (vor dem bisherigen Stand eingefügt, optional)
-  waived: ['#E9C46A', '#C9A040'],  // erlassener Etappen-Check
 }

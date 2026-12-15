@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   nextAction, mainStationsToday, currentStation, lastOpenTalk, stationCardSummary,
-  isMainStation, practiceChapter, REVIEW_FIRST, BACKLOG_FACTOR, MAIN_PER_DAY,
+  isMainStation, practiceChapter, pickNextStep, REVIEW_FIRST, BACKLOG_FACTOR, MAIN_PER_DAY,
 } from './today.js'
 import { chapterSrsKeys, weakChapterList } from './chapters.js'
 import { pathNodeMeta } from './path.js'
@@ -277,6 +277,39 @@ describe('nextAction – alles erledigt', () => {
   it('lastOpenTalk: nur Gespräche zu gemeisterten Szenen', () => {
     expect(lastOpenTalk(doneThrough('hx1'))).toBeNull()
     expect(lastOpenTalk(doneThrough('d1')).sceneId).toBe('d1')
+  })
+})
+
+describe('nextAction – Etappen-Stempel', () => {
+  const stamp = { stampedAtLaunch: [] }
+  it('Etappe fertig: „Stempel abholen“ als Zweitknopf neben Weiter, auch statt „N wiederholen“', () => {
+    const a = act(withSrs(doneThrough('d1'), { due: 3 }), { settings: stamp })
+    expect(a.primary.node.id).toBe('h5')
+    expect(a.secondary).toMatchObject({ action: 'check', label: 'Stempel abholen: Ankommen', stageId: 'e1', node: { id: 'check-e1' } })
+  })
+  it('in der nächsten Etappe angekommen oder schon gestempelt: kein Hinweis mehr', () => {
+    expect(act(withSrs(doneThrough('h5')), { settings: stamp }).secondary).toBeNull()
+    expect(act(withSrs(doneThrough('d1')), { settings: { stampedAtLaunch: ['e1'] } }).secondary).toBeNull()
+    expect(act(withSrs(doneThrough('d1', { checks: { e1: { best: 80, passed: true } } })), { settings: stamp }).secondary).toBeNull()
+  })
+  it('viel fällig: der Zweitknopf bleibt der Weg zur nächsten Station', () => {
+    const a = act(withSrs(doneThrough('d1'), { due: 20 }), { settings: stamp })
+    expect(a.kind).toBe('review')
+    expect(a.secondary.action).toBe('next')
+  })
+  it('alles erledigt: Primär, wenn sonst nichts ansteht, sonst Zweitknopf; nur die letzte Etappe', () => {
+    const a = act(withSrs(allDone()), { settings: stamp })
+    expect(a.kind).toBe('check')
+    expect(a.primary.label).toBe('Stempel abholen: Abschied')
+    expect(act(withSrs(allDone(), { due: 3 }), { settings: stamp }).secondary.stageId).toBe('e10')
+    expect(act(withSrs(allDone()), { settings: stamp, aiReady: true })).toMatchObject({ kind: 'talk', secondary: { action: 'check' } })
+  })
+  it('der Check ist keine Hauptstation der Tagesregel', () => {
+    expect(isMainStation({ type: 'check', id: 'check-e1', optional: true })).toBe(false)
+  })
+  it('im Abschluss des Checks selbst wird er nicht noch einmal empfohlen', () => {
+    const a = act(withSrs(allDone()), { settings: stamp })
+    expect(pickNextStep(a, { skip: x => x.action === 'check' && x.stageId === 'e10' })).toBeNull()
   })
 })
 

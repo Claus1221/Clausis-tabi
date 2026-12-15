@@ -19,7 +19,7 @@ vi.mock('./useProgress.js', async (importOriginal) => {
       awardXp: noop, completeLesson: noop, completeWordBlock: noop, completeGrammar: noop, completeChapter: noop,
       completeDialog: noop, completeTalk: noop, addPhrase: noop, reviewCard: noop, scheduleNew: noop, saveNote: noop,
       saveSettings: noop, bumpChapterStars: noop, startComeback: noop, finishComeback: noop, saveQuickTest: noop,
-      markComebackStep: noop, reset: noop,
+      markComebackStep: noop, saveCheck: noop, initSetting: noop, reset: noop,
     }),
   }
 })

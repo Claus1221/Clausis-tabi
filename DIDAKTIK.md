@@ -34,6 +34,22 @@ Tokyo-Etappen (e7) statt eines Ziels mitten im Pfad. Die alten Tabs
   werfen niemanden zurück, sperren nichts und kosten weder Ziel noch Stempel noch
   Zähler (`isWaivedNode`). Der Heute-Kopf empfiehlt sie nicht, solange es am Stand
   weitergeht. Optionale Stationen blockieren nie.
+- **Etappen-Check** (Stufe 11, `lib/stageCheck.js`): Am Ende jeder Etappe warten 8–10
+  kurze Aufgaben aus genau dieser Etappe – Sätze hören, bauen, sprechen, je ein Versuch. Ab
+  70 % gibt es den Stempel, und aus „Ziel: Ich kann …“ wird „Ich kann …“. Der Check ist ein
+  Angebot, kein Tor: Die nächste Etappe ist auch ohne ihn offen, der Heute-Kopf erinnert nur
+  direkt nach der Etappe daran. Reicht es nicht, stehen dort die Sätze zum Nachhören,
+  „Nochmal versuchen“ und „Falsche Sätze üben“ – ohne Abzug, ohne Strafton. Der Check
+  bewegt den Wiederholungsplan nicht: Er misst gebündelt direkt nach dem Lernen, der Plan
+  misst, was über Wochen hält. XP gibt es einmalig, damit niemand Checks „melkt“. Wer eine
+  Etappe schon vor den Checks abgeschlossen hatte, behält seinen Stempel – die App sagt auch,
+  warum. Ein nach langer Pause verblasster Stempel wird durch einen bestandenen Check wieder
+  frisch. Kurze Sätze bekommen beim Bauen Ablenker aus der Etappe, damit der Check auch ohne
+  Spracherkennung mehr prüft als Hören.
+- **Etappen-Übersicht** (`components/reise/JourneyOverview.jsx`): die ganze Reise auf einen
+  Blick – was schon gestempelt ist, wo man steht, wofür die nächste Etappe gut ist. Nach
+  einer Pause zeigt ein gepunkteter Rückweg, dass Auffrischen ein kurzer Umweg ist und kein
+  Neuanfang.
   Szenen und Talks zählen nicht zum Stand, weil sie auch im Üben-Tab
   (会話の道) abschließbar sind; sonst ließe sich der Pfad dort überspringen.
 - **Tagesregel statt Kapitel-Bremse** (`lib/today.js: nextAction`, seit Umbau

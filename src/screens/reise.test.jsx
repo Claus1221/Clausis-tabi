@@ -23,7 +23,7 @@ const render = (progress, props = {}) => renderToString(
     progress, settings: getSettings(progress), loading: false,
     awardXp: noop, completeLesson: noop, completeWordBlock: noop, completeGrammar: noop, completeChapter: noop,
     completeDialog: noop, completeTalk: noop, reviewCard: noop, scheduleNew: noop, bumpChapterStars: noop,
-    finishComeback: noop, saveQuickTest: noop, markComebackStep: noop, saveSettings: noop,
+    finishComeback: noop, saveQuickTest: noop, markComebackStep: noop, saveSettings: noop, saveCheck: noop,
   }}>
     <ReiseScreen onReview={() => {}} onComebackCards={() => {}} {...props} />
   </ProgressCtx.Provider>,
@@ -37,6 +37,7 @@ describe('ReiseScreen', () => {
     expect(html).toContain('Weiter: ')
     expect(html).toContain('Stationen erledigt')
     expect(html).toContain('📖 Deine Geschichte')
+    expect(html).toContain('🗺 Übersicht')
     // Streak-Ersatz (aktive Tage) steht nur in Mein Japanisch → Statistik
     expect(html).not.toContain('Tage diese Woche')
     // Alte Kopf-Elemente sind weg

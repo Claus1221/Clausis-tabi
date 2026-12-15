@@ -101,15 +101,18 @@ describe('stationStates', () => {
     const path = [W1, k('h1'), { type: 'talk', id: 't-d1', optional: true }, { type: 'goal', id: 'fuji' }]
     expect(stationStates(path, prog(['h1']))[3]).toBe('done')
   })
-  it('Etappen-Check hinter dem Stand gilt als erlassen (waived), sonst normale Station', () => {
-    const chk = { type: 'check', id: 'e1' }
+  it('Etappen-Check: gesperrt bis zum Ende der Etappe, dann offen, bestanden erledigt – nie current', () => {
+    const chk = { type: 'check', id: 'check-e1', optional: true }
     const path = [W1, k('h1'), chk, W2, k('h2'), k('h3')]
-    expect(stationStates(path, prog(['h1', 'h2']))[2]).toBe('waived')
-    expect(stationStates(path, prog(['h1']))[2]).toBe('current')
     expect(stationStates(path, prog())[2]).toBe('locked')
+    expect(stationStates(path, prog(['h1']))).toEqual([null, 'done', 'open', null, 'current', 'locked'])
+    expect(stationStates(path, prog(['h2']))[2]).toBe('open') // h1 erlassen
+    const passed = { ...prog(['h1']), checks: { e1: { best: 80, at: '2026-12-15', passed: true } } }
+    expect(stationStates(path, passed)).toEqual([null, 'done', 'done', null, 'current', 'locked'])
+    expect(requiredTally(path, passed)).toEqual({ done: 1, total: 3 })
   })
-  it('jede antippbare Station ist done/current/open/waived', () => {
-    expect([...PLAYABLE_STATES].sort()).toEqual(['current', 'done', 'open', 'waived'])
+  it('jede antippbare Station ist done/current/open', () => {
+    expect([...PLAYABLE_STATES].sort()).toEqual(['current', 'done', 'open'])
   })
 })
 

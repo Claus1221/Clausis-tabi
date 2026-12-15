@@ -3,10 +3,12 @@ import { PATH } from '../data/path.js'
 import { stationStates, nextOpenIndex, furthestDoneIndex, isNodeDone, isRequiredStation, requiredTally, goalTally, etappeProgress } from './path.js'
 import { goalRecap } from './goalRecap.js'
 import { nextAction } from './today.js'
-import { recapBeats, buildQuickTest, seededRandom, worldsOf } from './comeback.js'
+import { recapBeats, buildQuickTest, seededRandom, worldsOf, experiencedWorlds } from './comeback.js'
 import { showReorderNote, REORDER_SINCE, REORDER_VERSION } from './reorder.js'
 import { recentWorldWordKeys, worldWordKeys, buildReviewDeck, rankDueCards, dailyLimit, dailySizeOf, MAX_KANA } from './reviewPlan.js'
 import { getSettings } from '../useProgress.js'
+import { completeStages, stageStamps, stampOffer, isStamped } from './stageCheck.js'
+import { canDoList } from './canDo.js'
 import beginner from '../../test/fixtures/progress-beginner.json'
 import c20 from '../../test/fixtures/progress-c20.json'
 import legacy from '../../test/fixtures/progress-legacy.json'
@@ -364,6 +366,81 @@ describe('Neuordnung in Etappen (Stufe 10)', () => {
       p[DONE_IN[n.id[0]]].push(n.id)
     }
     expect(stationStates(PATH, p)[idx('fuji')]).toBe('done')
+  })
+})
+
+// Stufe 11: Etappen-Checks. Wer eine Etappe schon fertig hatte, behält ihren Stempel.
+describe('Etappen-Checks (Stufe 11) und bestehender Fortschritt', () => {
+  const withoutChecks = PATH.filter(n => n.type !== 'check')
+  const complete = p => etappeProgress(PATH, p).filter(e => e.total && e.done === e.total).map(e => e.etappe)
+  const stampedIds = (p, settings) => Object.entries(stageStamps(p, settings)).filter(([, s]) => isStamped(s)).map(([k]) => k)
+  const EXPECTED = {
+    beginner: [], c20: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'], legacy: ['e1', 'e2', 'e3', 'e4', 'e5', 'e7'], mitte: ['e1', 'e7'],
+  }
+  for (const [name, prog] of Object.entries(PROFILES)) {
+    it(`„${name}“: kein Stempel geht verloren, weder vor noch nach dem einmaligen Speichern`, () => {
+      const settings = { stampedAtLaunch: completeStages(prog) }
+      expect(settings.stampedAtLaunch).toEqual(EXPECTED[name])
+      expect(complete(prog)).toEqual(EXPECTED[name])
+      expect(stampedIds(prog, {})).toEqual(EXPECTED[name])        // Feld noch nicht geschrieben
+      expect(stampedIds(prog, settings)).toEqual(EXPECTED[name])
+      expect(canDoList({ ...prog, settings }).filter(w => w.status === 'gestempelt').map(w => w.key)).toEqual(EXPECTED[name])
+      expect(stampOffer(prog, settings)).toBeNull()               // nichts drängt sich auf
+    })
+    it(`„${name}“: nächste Station, Zustände und Zähler wie ohne Check-Knoten`, () => {
+      expect(PATH[nextOpenIndex(PATH, prog)]?.id).toBe(withoutChecks[nextOpenIndex(withoutChecks, prog)]?.id)
+      const a = stationStates(PATH, prog).filter((_, i) => PATH[i].type !== 'check')
+      expect(a).toEqual(stationStates(withoutChecks, prog))
+      expect(requiredTally(PATH, prog)).toEqual(requiredTally(withoutChecks, prog))
+    })
+  }
+  it('eine danach beendete Etappe ist „ready“, der Stempel kommt mit dem Check', () => {
+    const settings = { stampedAtLaunch: completeStages(legacy) }
+    const p = { ...legacy, completedDialogs: [...legacy.completedDialogs, 'd8'] }
+    expect(stageStamps(p, settings).e6).toBe('ready')
+    expect(stampOffer(p, settings)).toMatchObject({ stageId: 'e6' })
+    expect(canDoList({ ...p, settings }).find(w => w.key === 'e6').status).toBe('bereit')
+    expect(stageStamps({ ...p, checks: { e6: { best: 80, at: '2026-12-15', passed: true } } }, settings).e6).toBe('stamped')
+  })
+  it('ein nachgeholter Check ändert nicht, was zuletzt erlebt ist (Kurz-Test, Auffrisch-Deck)', () => {
+    for (const [name, p] of Object.entries(PROFILES)) {
+      const checks = Object.fromEntries(completeStages(p).map(k => [k, { best: 90, at: '2026-12-15', passed: true }]))
+      const all = x => ({
+        worlds: experiencedWorlds(x).map(w => w.key),
+        test: buildQuickTest(x, { rng: seededRandom(3) }).map(t => t.id),
+        words: [...recentWorldWordKeys(x)],
+      })
+      expect(all({ ...p, checks }), name).toEqual(all(p))
+    }
+  })
+  it('Stempel-Angebot beim Weiterspielen: jede neu beendete Etappe, nie eine ältere, Vorab-Stationen stören nicht', () => {
+    // Von jedem Stand der alten Ordnung aus bis zum Ende weiterspielen. Ausgenommen: Wer von
+    // der Folge-Etappe genau ein lückenloses Anfangsstück hatte, sieht den Stempel nur auf der
+    // Karte – sein Lernstand gleicht dem, der sie gerade begonnen hat.
+    const unclear = { h5: 'e1', h6: 'e1', h7: 'e1', c2: 'e1', g3: 'e1', g10: 'e6' }
+    for (let n = 0; n <= OLD_ORDER.length; n++) {
+      const p = oldPrefix(n), at = OLD_ORDER[n - 1] || 'neu'
+      const launch = completeStages(p), settings = { stampedAtLaunch: launch }
+      expect(stampOffer(p, settings), at).toBeNull()
+      let latest = null
+      for (let i = nextOpenIndex(PATH, p); i < PATH.length; i = nextOpenIndex(PATH, p)) {
+        const before = new Set(completeStages(p))
+        p[DONE_IN[PATH[i].id[0]]].push(PATH[i].id)
+        const o = stampOffer(p, settings)
+        const fresh = completeStages(p).find(k => !before.has(k))
+        if (fresh) {
+          latest = fresh
+          if (unclear[at] !== fresh) expect(o?.stageId, `${at} → ${PATH[i].id}`).toBe(fresh)
+        }
+        if (o) expect(o.stageId, `${at} → ${PATH[i].id}`).toBe(latest) // nie eine ältere
+      }
+    }
+  })
+  it('für jeden Stand im alten Pfad: gespeicherte Stempel = fertige Etappen', () => {
+    for (let n = 1; n <= OLD_ORDER.length; n++) {
+      const p = oldPrefix(n)
+      expect(stampedIds(p, { stampedAtLaunch: completeStages(p) }), OLD_ORDER[n - 1]).toEqual(complete(p))
+    }
   })
 })
 

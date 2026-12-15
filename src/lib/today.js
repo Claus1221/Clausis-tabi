@@ -7,6 +7,7 @@ import { weakChapterList, chapterSrsKeys } from './chapters.js'
 import { talkForScene, talkGate } from './talk.js'
 import { srsStageIndex } from './srs.js'
 import { retiredKanaSet } from './learned.js'
+import { stampOffer } from './stageCheck.js'
 import { DIALOGS } from '../data/dialogs.js'
 
 // ─── Heute-Kopf der Reise: die EINE nächste Aktion ───────────────────────────
@@ -93,15 +94,20 @@ const nextLabel = node =>`Weiter: ${pathNodeMeta(node).label}`
 const reviewLabel = n => `Wiederholen (${cardCount(n)}, ~${minutesFor(n)} Min.)`
 
 // Die eine Aktion für den Heute-Kopf.
-// → { kind, primary: { action, label, sub?, node?, chapterId?, talk? },
+// → { kind, primary: { action, label, sub?, node?, chapterId?, talk?, stageId? },
 //     secondary: { action, label, node? } | null,
 //     current (nächste Station oder null), capped (Tagesregel griff), due, today, limit, doneToday }
-// kind/action: 'comeback' | 'review' | 'next' | 'practice' | 'talk' | 'rest' | 'done'.
+// kind/action: 'comeback' | 'review' | 'next' | 'practice' | 'talk' | 'check' | 'rest' | 'done'.
 // Rangfolge: (1) Rückkehr-Ablauf offen → (2) Wiederholen, wenn heute ≥ REVIEW_FIRST Karten
 // anstehen oder mehr als BACKLOG_FACTOR × Tagesumfang fällig ist → (3) nächste Station
 // (höchstens MAIN_PER_DAY neue Hauptstation am Tag, danach Wiederholen/Festigen/Pause
 // mit „Trotzdem weiter“) → (4) frei sprechen, wenn alles erledigt ist und ein KI-Key da
 // ist → (5) alles erledigt.
+// Etappen-Stempel ('check', lib/stageCheck.js: stampOffer – höchstens der EINE der zuletzt
+// beendeten Etappe): Zweitknopf neben „Weiter“ und an den Enden (4)/(5); Primärknopf, wenn
+// sonst nichts ansteht (statt 'rest'). Empfiehlt der Kopf Wiederholen oder den
+// Wiedereinstieg, bleibt der Zweitknopf der Weg zur nächsten Station („nie eine Sperre“).
+// Der Check ist optional, wird nie `current` und ist keine Hauptstation (Tagesregel).
 export function nextAction(progress, settings, { now = new Date(), path = PATH, aiReady = false } = {}) {
   const p = progress || {}
   const day = localDate(now)
@@ -110,6 +116,8 @@ export function nextAction(progress, settings, { now = new Date(), path = PATH, 
   const base = { current, capped: false, due, today, limit, doneToday }
   const goNext = prefix => (current ? { action: 'next', label: `${prefix}${pathNodeMeta(current).label}`, node: current } : null)
   const review = { action: 'review', label: reviewLabel(today) }
+  const offer = stampOffer(p, settings, { path, today: day })
+  const stamp = offer ? { action: 'check', label: `Stempel abholen: ${offer.title}`, node: offer.node, stageId: offer.stageId } : null
 
   // (1) Rückkehr nach einer Pause: der Willkommens-Ablauf steht oben.
   if (comebackState(p, day).pending) {
@@ -118,7 +126,7 @@ export function nextAction(progress, settings, { now = new Date(), path = PATH, 
 
   // (2) Viel fällig: erst wiederholen (ersetzt die frühere Kapitel-Bremse).
   if (today > 0 && (today >= REVIEW_FIRST || due > BACKLOG_FACTOR * limit)) {
-    return { ...base, kind: 'review', primary: review, secondary: goNext('Weiter: ') }
+    return { ...base, kind: 'review', primary: review, secondary: goNext('Weiter: ') || stamp }
   }
 
   // (3) Die nächste Station – Kapitel und Szenen höchstens eine neue am Tag.
@@ -130,12 +138,13 @@ export function nextAction(progress, settings, { now = new Date(), path = PATH, 
       // Nur ein Kapitel mit fälligen Karten (Tagesumfang schon geschafft, Rest fällig).
       const weak = practiceChapter(p, localDateTime(now))
       if (weak) return { ...capped, kind: 'practice', primary: { action: 'practice', label: `Festigen: ${weak.title}`, chapterId: weak.id, sub } }
+      if (stamp) return { ...capped, kind: 'check', primary: { ...stamp, sub } }
       return { ...capped, kind: 'rest', primary: { action: 'rest', label: 'Für heute geschafft ✓', sub } }
     }
     return {
       ...base, kind: 'next',
       primary: { action: 'next', label: nextLabel(current), node: current },
-      secondary: today > 0 ? { action: 'review', label: `${today} wiederholen` } : null,
+      secondary: stamp || (today > 0 ? { action: 'review', label: `${today} wiederholen` } : null),
     }
   }
 
@@ -145,15 +154,16 @@ export function nextAction(progress, settings, { now = new Date(), path = PATH, 
     return {
       ...base, kind: 'talk',
       primary: { action: 'talk', label: `Frei sprechen: ${talk.title}`, talk },
-      secondary: today > 0 ? { action: 'review', label: `${today} wiederholen` } : null,
+      secondary: stamp || (today > 0 ? { action: 'review', label: `${today} wiederholen` } : null),
     }
   }
 
   // (5) Alles erledigt.
+  if (stamp && !today) return { ...base, kind: 'check', primary: stamp, secondary: null }
   return {
     ...base, kind: 'done',
     primary: today > 0 ? { action: 'review', label: 'Alles erledigt 🎉 – Wiederholen' } : { action: 'rest', label: 'Alles erledigt 🎉' },
-    secondary: null,
+    secondary: stamp,
   }
 }
 
@@ -192,7 +202,7 @@ export function stationCardSummary(node, progress, { now = new Date() } = {}) {
 //     einem gedeckelten Tag (capped) wie sonst.
 // 'comeback' heißt im Heute-Kopf „Willkommen zurück“ (dort ein ruhiger Hinweis über der
 // Willkommens-Karte); als Knopf eines Abschlusses braucht er eine Handlung als Label.
-// → { action, label, sub?, node?, chapterId?, talk? } oder null. 'rest' kommt als ruhiger
+// → { action, label, sub?, node?, chapterId?, talk?, stageId? } oder null. 'rest' kommt als ruhiger
 //   Hinweis zurück (kein Ziel, NextStep zeigt ihn ohne Knopf).
 export const COMEBACK_STEP_LABEL = 'Weiter mit dem Wiedereinstieg'
 export function pickNextStep(act, { skip = () => false, prefer } = {}) {

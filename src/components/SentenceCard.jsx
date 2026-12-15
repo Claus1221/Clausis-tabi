@@ -25,11 +25,16 @@ import { Card, Btn } from './ui.jsx'
 // zeigt die Rückseite unten, darum BuildStep mit showFeedback={false}.
 // Gerendert über components/Flashcard.jsx, sobald der Schlüssel eine Satzkarte ist –
 // so laufen Wiederholung, gemischtes Training und „Kurz üben“ ohne Sonderweg.
-// `speechSupported` und `format` nur für Tests.
+// `check` (Etappen-Check, components/reise/StageCheck.jsx): ein Versuch je Aufgabe, danach die
+// Auflösung und nur „Weiter“ – onRate bekommt 4 (gewusst) oder 1, keine Merkhilfe, keine
+// Selbsteinschätzung. Beim Sprechen zählt ein verstandener, aber unpassender Satz als der
+// eine Sprech-Versuch; weil die Spracherkennung sich auch irrt, bleibt danach noch Bauen.
+// `extraTiles` (Etappen-Check): Ablenker für kurze Sätze, damit auch deren Bauen etwas abfragt.
+// `format` gibt das Format vor (Etappen-Check, Tests), `speechSupported` nur für Tests.
 
 const FORMAT_LABEL = { listen: '🎧 HÖREN', build: '🧩 BAUEN', speak: '🎙 SPRECHEN' }
 
-export function SentenceCard({ sentenceKey, onRate, badge, speechSupported = SPEECH_INPUT_SUPPORTED, format: forcedFormat }) {
+export function SentenceCard({ sentenceKey, onRate, badge, speechSupported = SPEECH_INPUT_SUPPORTED, format: forcedFormat, check = false, extraTiles }) {
   const { progress } = useContext(ProgressCtx)
   const s = sentenceInfo(sentenceKey)
   const [format, setFormat] = useState(() => forcedFormat || sentenceFormat((progress?.srs || {})[sentenceKey], { speechSupported, sentence: sentenceOfKey(sentenceKey) }))
@@ -84,9 +89,11 @@ export function SentenceCard({ sentenceKey, onRate, badge, speechSupported = SPE
     : heard.err === 'network' ? 'Die Spracherkennung braucht eine Internetverbindung.'
     : heard.err === 'no-speech' ? 'Nichts gehört – sprich nach dem Antippen des Mikros einfach los.'
     : heard.err ? `Spracherkennung gerade nicht möglich (${heard.err}).`
-    : heard.text ? `Verstanden: „${heard.text}" – das passt noch nicht. Nochmal sprechen oder bauen.`
+    : heard.text ? `Verstanden: „${heard.text}" – das passt noch nicht. ${check ? 'Bau den Satz stattdessen.' : 'Nochmal sprechen oder bauen.'}`
     : 'Nichts verstanden – nochmal versuchen oder bauen.'
   )
+
+  const micSpent = check && !!heard?.text // Etappen-Check: der eine Sprech-Versuch ist verbraucht
 
   const prompt = (
     <Card style={{ textAlign: 'center', marginBottom: 14 }}>
@@ -121,18 +128,18 @@ export function SentenceCard({ sentenceKey, onRate, badge, speechSupported = SPE
     )
   } else if (format === 'build') {
     const step = { prompt: `Bilde: „${s.de}"`, tiles: s.tiles, answer: s.tiles, tr: s.de, say: s.say }
-    task = <div style={{ marginBottom: 14 }}><BuildStep step={step} xp={false} showFeedback={false} onSolved={ok => setResult(!!ok)} /></div>
+    task = <div style={{ marginBottom: 14 }}><BuildStep step={step} extraTiles={extraTiles} xp={false} showFeedback={false} onSolved={ok => setResult(!!ok)} /></div>
   } else {
     task = (
       <>
         {prompt}
         {!answered && (
           <>
-            <button onClick={mic ? stopListening : startMic} style={{
+            {!micSpent && <button onClick={mic ? stopListening : startMic} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%',
               padding: 14, borderRadius: 12, fontSize: 16, fontWeight: 700, cursor: 'pointer', marginBottom: 10,
               background: mic ? C.shu : C.indigo, color: '#fff', border: 'none',
-            }}>{mic ? '⏹ Zuhören beenden' : '🎙 Sprechen'}</button>
+            }}>{mic ? '⏹ Zuhören beenden' : '🎙 Sprechen'}</button>}
             {mic && interim && <p style={{ textAlign: 'center', fontFamily: JP, color: C.textMuted, margin: '0 0 10px' }}>{interim}</p>}
             {micHint && <p style={{ fontSize: 13, color: C.sumi, background: `${C.shu}0E`, border: `1px solid ${C.shu}33`, borderRadius: 8, padding: '8px 10px', margin: '0 0 10px', lineHeight: 1.5 }}>{micHint}</p>}
             <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
@@ -155,8 +162,10 @@ export function SentenceCard({ sentenceKey, onRate, badge, speechSupported = SPE
         {s.kana && s.kana !== s.jp && <div style={{ fontSize: 15, fontFamily: JP, color: C.indigo, marginBottom: 4 }}>{s.kana}</div>}
         <div style={{ fontSize: 14, color: C.textMuted }}>„{s.de}"</div>
       </Card>
-      <CardNote itemKey={sentenceKey} />
-      {result ? (
+      {!check && <CardNote itemKey={sentenceKey} />}
+      {check ? (
+        <Btn onClick={() => onRate(result ? 4 : 1)} style={{ width: '100%' }}>Weiter →</Btn>
+      ) : result ? (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
           {SRS_RATINGS.filter(([, , q]) => q >= 3).map(([label, color, q]) => (
             <button key={label} onClick={() => onRate(q)}

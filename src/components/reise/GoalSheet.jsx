@@ -3,16 +3,19 @@ import { CHAPTER_BY_ID } from '../../data/chapters.js'
 import { pathNodeMeta } from '../../lib/path.js'
 import { goalRecap } from '../../lib/goalRecap.js'
 import { chapterStarsShown } from '../../lib/chapters.js'
+import { stageStamps, isStamped } from '../../lib/stageCheck.js'
 import { Btn, Stars } from '../ui.jsx'
 import { SheetFrame, SheetHead } from './StationSheet.jsx'
 
 // ─── Rückschau am Ziel (z. B. Gipfel 富士山) ─────────────────────────────────
 // Antippen des Ziel-Knotens auf der Karte (Stufe 9). Erreicht: Welten, Kapitel mit
 // Sternen, gemeisterte Szenen, gelernte Sätze. Noch gesperrt: was bis dorthin fehlt.
-// Daten: lib/goalRecap.js.
+// Daten: lib/goalRecap.js; Etappen mit Stempel (lib/stageCheck.js: stageStamps) tragen 印.
 const MISSING_MAX = 5
 
-export function GoalSheet({ node, path, progress, onClose }) {
+export function GoalSheet({ node, path, progress, settings, onClose }) {
+  const stamps = stageStamps(progress, settings, { path })
+  const hasStamp = world => { const h = path.find(n => n.world === world); return !!h && isStamped(stamps[h.etappe || h.world]) }
   const meta = pathNodeMeta(node)
   const r = goalRecap(path, node.id, progress, id => chapterStarsShown(CHAPTER_BY_ID[id], progress))
   const small = { fontSize: 11, color: C.textMuted, fontWeight: 700, letterSpacing: 0.5, margin: '12px 0 4px' }
@@ -25,7 +28,7 @@ export function GoalSheet({ node, path, progress, onClose }) {
             // Deutscher Untertitel vorn (Anfänger lesen 文の基本 noch nicht), Name klein dahinter.
             <div style={{ fontSize: 13, color: C.indigo, marginBottom: 6, lineHeight: 1.5 }}>
               {r.worlds.map((w, i) => (
-                <span key={i}>{i > 0 && ' · '}{w.sub || w.world}{w.sub && <span style={{ fontFamily: JP, fontSize: 11, color: C.textMuted }}> {w.world}</span>}</span>
+                <span key={i}>{i > 0 && ' · '}{hasStamp(w.world) && <span title="gestempelt" style={{ fontFamily: JP, fontSize: 11, color: C.shu }}>印 </span>}{w.sub || w.world}{w.sub && <span style={{ fontFamily: JP, fontSize: 11, color: C.textMuted }}> {w.world}</span>}</span>
               ))}
             </div>
           )}

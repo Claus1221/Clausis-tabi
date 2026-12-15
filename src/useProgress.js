@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { doc, onSnapshot, setDoc, arrayUnion, increment } from 'firebase/firestore'
+import { doc, onSnapshot, setDoc, getDocFromServer, arrayUnion, increment } from 'firebase/firestore'
 import { db } from './firebase'
 import { progressPath } from './lib/lang'
+import { checkPatch } from './lib/checkScore'
+import { XP_PER_CHECK } from './lib/xp'
 
 // Der Standard wird als Live-Zustand von allen geteilt – eingefroren, damit
 // ihn kein Verbraucher versehentlich für alle verändert.
@@ -32,13 +34,16 @@ export const DEFAULT_PROGRESS = deepFreeze({
   etappeStatusAt: null,    // 'YYYY-MM-DD': Tag des letzten Kurz-Tests (Schritt erledigt, Status gilt)
   etappeStatusKeys: null,  // ['Welt', …]: im letzten Kurz-Test geprüfte Welten (nur deren Status gilt)
   comebackMemo: null,      // { at: 'YYYY-MM-DD', steps: ['recap', 'scene', …] }: erledigte Ablauf-Schritte
+  // Etappen-Checks (lib/stageCheck.js) – optional: { e1: { best: Prozent, at: 'YYYY-MM-DD', passed } }
+  checks: {},
 })
 
 // Das Objekt, das reset() schreibt: jedes Lernstand-Feld leer, nur die
 // Einstellungen bleiben. Aus DEFAULT_PROGRESS abgeleitet, damit ein neues Feld
-// beim Zurücksetzen nie vergessen wird.
+// beim Zurücksetzen nie vergessen wird. Ausnahme unter den Einstellungen: stampedAtLaunch
+// (Etappen-Stempel aus der Zeit vor den Checks) ist Lernstand und wird mitgeleert.
 export function emptyProgress(settings = {}) {
-  return { ...DEFAULT_PROGRESS, settings }
+  return { ...DEFAULT_PROGRESS, settings: settings && 'stampedAtLaunch' in settings ? { ...settings, stampedAtLaunch: [] } : settings }
 }
 
 // Was der Hook nach außen zeigt: nur Daten, die zum AKTUELLEN Nutzer+Sprache
@@ -530,6 +535,43 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     await safeWrite({ comebackMemo: { at, steps: [...prev, step] } }, { merge: true })
   }
 
+  // Ergebnis eines Etappen-Checks (Japanisch, lib/stageCheck.js): best und passed steigen nur
+  // (lib/checkScore.js: checkPatch), XP gibt es einmalig beim ersten Bestehen. Der
+  // Wiederholungsplan (srs) bleibt unberührt.
+  const saveCheck = async (stageId, { correct = 0, total = 0 } = {}) => {
+    const L = latest.current
+    if (!L.canCompute || !L.uid || !db || !stageId || !total) return
+    const today = localDate()
+    const { entry, firstPass } = checkPatch((L.progress.checks || {})[stageId], { correct, total }, today)
+    await safeWrite(
+      { ...(entry ? { checks: { [stageId]: entry } } : {}), lastActive: today, ...(firstPass ? { xpByDate: { [today]: increment(XP_PER_CHECK) } } : {}) },
+      { merge: true },
+    )
+  }
+
+  // Eine Einstellung EINMALIG aus dem Lernstand ableiten (compute(progress) → Wert), wenn sie
+  // noch fehlt. Gerechnet wird mit dem Stand vom SERVER, nicht mit dem lokalen Cache: Ein
+  // Gerät mit altem Cache schriebe sonst einen veralteten Wert fest. Offline passiert nichts
+  // (nächster Versuch beim nächsten Aufruf); geschrieben wird höchstens einmal je Sitzung,
+  // damit auch ein verweigerter Schreibvorgang keine Schleife auslöst.
+  const initRef = useRef(new Set())
+  const initSetting = async (name, compute) => {
+    const L = latest.current
+    if (!L.canCompute || !L.uid || !db || (L.progress.settings || {})[name] !== undefined) return
+    const id = `${L.uid}|${L.lang}|${name}`
+    if (initRef.current.has(id)) return
+    initRef.current.add(id)
+    try {
+      const snap = await getDocFromServer(ref())
+      const data = { ...DEFAULT_PROGRESS, ...(snap.exists() ? snap.data() : {}) }
+      if ((data.settings || {})[name] !== undefined) return
+      if (latest.current.uid !== L.uid || latest.current.lang !== L.lang) { initRef.current.delete(id); return }
+      await safeWrite({ settings: { [name]: compute(data) } }, { merge: true })
+    } catch (err) {
+      initRef.current.delete(id) // offline: später noch einmal
+    }
+  }
+
   // Einstellungen (teil-)speichern. Merge lässt unveränderte Werte unberührt.
   const saveSettings = async (patch) => {
     const L = latest.current
@@ -545,5 +587,5 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
     await safeWrite(emptyProgress(L.progress.settings || {}))
   }
 
-  return { progress, loading, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset }
+  return { progress, loading, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, saveCheck, initSetting, reset }
 }

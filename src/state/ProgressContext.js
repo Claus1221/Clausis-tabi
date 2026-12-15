@@ -16,6 +16,7 @@ export const ProgressCtx = createContext({
   scheduleNew: async () => {},
   saveNote: async () => {},
   saveSettings: async () => {},
+  saveCheck: async () => {},
   bumpChapterStars: async () => {},
   reset: async () => {},
 })

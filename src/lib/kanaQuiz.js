@@ -84,7 +84,7 @@ export function wordPool(lessonId, { path = PATH } = {}) {
   return out
 }
 
-function shuffle(arr, rng) {
+export function shuffle(arr, rng) {
   const a = [...arr]
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
@@ -95,6 +95,24 @@ function shuffle(arr, rng) {
 
 // So viele Antwortmöglichkeiten je Frage (mindestens 3, wenn der Vorrat reicht).
 export const WORD_QUIZ_OPTIONS = 4
+
+// Ablenker für eine Wort-Frage aus `ordered` (Reihenfolge = Vorrang): verglichen wird das
+// Antwort-Feld ('kana' oder 'de'); bei Bedeutungen ('de') auch keine zwei gleichen Bilder und
+// keine sinnverwandten Wörter (near). Geteilt von Lektionsquiz und Etappen-Check
+// (lib/stageCheck.js).
+const isNear = (a, b) => (a.near || []).includes(b.kana) || (b.near || []).includes(a.kana)
+export function wordDistractors(word, ordered, field, n = WORD_QUIZ_OPTIONS - 1) {
+  const seen = new Set([word[field]])
+  const pics = new Set([word.emoji])
+  const out = []
+  for (const w of ordered) {
+    if (out.length >= n) break
+    if (w.kana === word.kana || seen.has(w[field])) continue
+    if (field === 'de' && ((w.emoji && pics.has(w.emoji)) || isNear(word, w) || out.some(d => isNear(d, w)))) continue
+    seen.add(w[field]); pics.add(w.emoji); out.push(w)
+  }
+  return out
+}
 
 // Das Lektionsquiz: jedes Wort der Lektion einmal (gemischt), abwechselnd
 //   'hear' – Wort hören (🔊 word.kana) → das richtige Wort (Kana) wählen
@@ -119,17 +137,7 @@ export function lessonWordQuiz(lesson, rng = Math.random, { path = PATH } = {}) 
       ...shuffle(others.filter(w => own.has(w.kana)), rng),
       ...shuffle(others.filter(w => !own.has(w.kana)), rng),
     ]
-    const seen = new Set([word[field]])
-    const pics = new Set([word.emoji])
-    const near = (a, b) => (a.near || []).includes(b.kana) || (b.near || []).includes(a.kana)
-    const distractors = []
-    for (const w of ordered) {
-      if (distractors.length >= WORD_QUIZ_OPTIONS - 1) break
-      if (seen.has(w[field])) continue
-      if (kind === 'read' && ((w.emoji && pics.has(w.emoji)) || near(word, w) || distractors.some(d => near(d, w)))) continue
-      seen.add(w[field]); pics.add(w.emoji); distractors.push(w)
-    }
-    return { kind, word, options: shuffle([word, ...distractors], rng) }
+    return { kind, word, options: shuffle([word, ...wordDistractors(word, ordered, field)], rng) }
   })
 }
 

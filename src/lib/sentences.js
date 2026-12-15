@@ -50,7 +50,7 @@ export function sentencesForStation(stationId) {
 // dem japanischen TEXT als Schlüssel (progress.extraPhrases + progress.srs[text]).
 // Ist derselbe Satz schon so eine Karte, wird die Satzkarte weder eingeplant noch
 // abgefragt – sonst käme er zweimal. Verglichen wird ohne Leerraum und Satzzeichen.
-const normJp = t => String(t || '').replace(/[\s　。、，,.！？!?「」]/g, '')
+export const normJp = t => String(t || '').replace(/[\s　。、，,.！？!?「」]/g, '')
 function extraPhraseTexts(progress) {
   const extra = progress?.extraPhrases || {}
   const srs = progress?.srs || {}

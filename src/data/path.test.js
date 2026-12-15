@@ -33,6 +33,8 @@ const SNAPSHOT_2026_12_14 = [
 // Seither ergänzt (nur anhängen, nie kürzen).
 const ADDED_SINCE = [
   'hx1', // Stufe 8: Kleine Zeichen & Striche (nach h3, vor c1)
+  // Stufe 11: Etappen-Checks am Ende jeder Etappe
+  'check-e1', 'check-e2', 'check-e3', 'check-e4', 'check-e5', 'check-e6', 'check-e7', 'check-e8', 'check-e9', 'check-e10',
 ]
 
 const stations = PATH.filter(n => n.type)
@@ -73,7 +75,7 @@ describe('PATH: Integrität', () => {
     for (const n of stations) {
       if (n.type === 'goal') { expect(GOALS, n.id).toContain(n.id); continue }
       if (n.type === 'talk') { expect(TALK_IDS, n.id).toContain(n.id); continue }
-      if (n.type === 'check') { expect(n.id, 'check').toMatch(/^e\d+$/); continue }
+      if (n.type === 'check') { expect(n.id, 'check').toMatch(/^check-e\d+$/); continue }
       expect(Object.keys(SOURCES), `${n.type}:${n.id}`).toContain(n.type)
       expect(SOURCES[n.type], `${n.type}:${n.id}`).toContain(n.id)
     }
@@ -197,8 +199,19 @@ describe('PATH: Integrität', () => {
     expect(PATH.filter(n => n.world).map(n => n.etappe)).toEqual(STAGES.map(s => s.id))
     const goal = indexOf('fuji')
     expect(PATH[goal - 1].id).toBe('c6')
-    expect(PATH[goal + 1].etappe).toBe('e8')
-    expect(stations[stations.length - 1].id).toBe('c16')
+    expect(PATH[goal + 1].id).toBe('check-e7')
+    expect(PATH[goal + 2].etappe).toBe('e8')
+    expect(stations.slice(-2).map(n => n.id)).toEqual(['c16', 'check-e10'])
+  })
+
+  it('jede Etappe endet mit ihrem optionalen Check', () => {
+    expect(stations.filter(n => n.type === 'check')).toHaveLength(STAGES.length)
+    PATH.forEach((n, i) => {
+      if (!n.world) return
+      const end = PATH.findIndex((x, j) => j > i && x.world)
+      expect(PATH[(end < 0 ? PATH.length : end) - 1]).toEqual({ type: 'check', id: `check-${n.etappe}`, optional: true })
+    })
+    expect(pathNodeMeta({ type: 'check', id: 'check-e1' })).toMatchObject({ face: '印', label: 'Etappen-Check: Ankommen', size: 'mid' })
   })
 
   it('Kana-Lektionen und Kapitel der Haupterzählung behalten ihre Reihenfolge', () => {

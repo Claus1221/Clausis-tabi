@@ -88,6 +88,7 @@ function Segments({ value, onChange, items, testId }) {
 // ─── Kopf: Was du schon kannst ───────────────────────────────────────────────
 const STATUS_STYLE = {
   gestempelt: { label: '印 gestempelt', color: C.matcha },
+  bereit: { label: '印 Stempel wartet', color: '#7A5A14' },
   unterwegs: { label: 'unterwegs', color: C.indigo },
 }
 // Kompakt: Gestempelte Etappen ohne Auffrisch-Bedarf stehen eingeklappt als eine Zeile,

@@ -14,13 +14,14 @@ import { Btn } from './ui.jsx'
 // `distractors`: 1–2 falsche Zusatz-Kacheln (falsche Partikel/Verbform, lib/buildTiles.js)
 // werden zur Laufzeit dazugemischt – die Daten bleiben, die Lösung auch; die Ablenker
 // bleiben beim richtigen Bauen einfach liegen (der Hinweis im leeren Feld sagt das dann).
-// Standard: an (alle Satzbau-Schritte).
+// Standard: an (alle Satzbau-Schritte). `extraTiles`: weitere falsche Kacheln vom Aufrufer
+// (Etappen-Check: lib/stageCheck.js: stageDistractors).
 // `xp`: false, wenn der Aufrufer die XP selbst vergibt (Satzkarten in der Wiederholung).
 // `step.say` (optional): der vertonte Satz für 🔊 (sonst die Kachel-Lesungen zusammen).
 // `showFeedback`: false, wenn der Aufrufer die Auflösung selbst zeigt (Satzkarten).
-export function BuildStep({ step, onSolved, typed = false, distractors = true, xp = true, showFeedback = true }) {
+export function BuildStep({ step, onSolved, typed = false, distractors = true, extraTiles = [], xp = true, showFeedback = true }) {
   const { awardXp } = useContext(ProgressCtx)
-  const [extra] = useState(() => (distractors ? distractorTiles(step.answer) : []))
+  const [extra] = useState(() => [...(distractors ? distractorTiles(step.answer) : []), ...extraTiles])
   const [pool, setPool] = useState(() => shuffled([...step.tiles, ...extra].map((t, i) => ({ t, id: i }))))
   const [line, setLine] = useState([])
   const [result, setResult] = useState(null)
