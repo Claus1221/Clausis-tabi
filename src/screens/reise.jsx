@@ -4,15 +4,14 @@ import { ProgressCtx } from '../state/ProgressContext.js'
 import { isDue } from '../useProgress.js'
 import { LESSONS } from '../data/kana.js'
 import { WORD_BLOCKS } from '../data/words.js'
-import { KANJI_ORIGIN } from '../data/kanjiOrigin.js'
 import { GRAMMAR } from '../data/grammar.js'
 import { STORY_TOKENS, CHAPTER_BY_ID } from '../data/chapters.js'
 import { PATH } from '../data/path.js'
 import { XP_PER_KANA, XP_PER_CARD, XP_PER_WORD, XP_PER_GRAMMAR, XP_PER_CHAPTER, XP_PER_DIALOG, XP_PER_TALK } from '../lib/xp.js'
 import { DIALOGS } from '../data/dialogs.js'
-import { speak, speakItem } from '../lib/speech.js'
+import { speak } from '../lib/speech.js'
 import { hasApiKey } from '../lib/claude.js'
-import { srsItemInfo, SRS_RATINGS, shuffled, feedbackColor } from '../lib/srs.js'
+import { srsItemInfo, cardDirection, shuffled, feedbackColor } from '../lib/srs.js'
 import { chapterSrsKeys, newChapterWords, chapterStarsShown, computeAllChapterStars, shouldTypeSentence } from '../lib/chapters.js'
 import { comebackOpenDeck, backlogKeys, strongWorldDueKeys } from '../lib/reviewPlan.js'
 import { comebackState, comebackSteps, nextComebackStep, recapBeats, lastMasteredScene, buildQuickTest, scoreQuickTest, etappeStatusPatch, refreshWorlds, quickTestDone, comebackMemoSteps, comebackSceneScaffold } from '../lib/comeback.js'
@@ -22,10 +21,13 @@ import { grammarKey, grammarKeys } from '../lib/grammarSrs.js'
 import { renderFuri, furiPlain } from '../lib/furigana.jsx'
 import { sceneTorii, buildBackdrop, roadPath, STATE_PALETTE } from '../lib/scene.jsx'
 import { isNodeDone, pathNodeMeta, stationStates, layoutMap, goalStars, PLAYABLE_STATES, LAYOUT } from '../lib/path.js'
-import { Emoji, Card, Btn, Stars } from '../components/ui.jsx'
+import { Emoji, Btn, Stars } from '../components/ui.jsx'
 import { DrawCanvas } from '../components/kana.jsx'
 import { KanjiOrigin, StoryLine } from '../components/japanese.jsx'
 import { BuildStep } from '../components/BuildStep.jsx'
+import { Flashcard } from '../components/Flashcard.jsx'
+import { JourneyNext } from '../components/JourneyNext.jsx'
+import { useReview } from '../hooks/useReview.js'
 import { WelcomeBack, StoryRecap, QuickTest } from '../components/reise/WelcomeBack.jsx'
 import { TodayBar, TodayInfo } from '../components/reise/TodayBar.jsx'
 import { StationSheet } from '../components/reise/StationSheet.jsx'
@@ -276,11 +278,14 @@ function ChapterPlayer({ chapter, alreadyDone, onComplete, onClose }) {
 // lib/reviewPlan.js: nodeCardKeys). Kapitel-Sonderfälle: Beim ersten Mal werden die
 // Kapitel-Wörter als neue Karten in den Wiederholungsplan aufgenommen (scheduleNew,
 // idempotent), und nachträglich ergänzte Wörter bekommen ihre Einführung.
-// WICHTIG wie im Üben-Tab: nur FÄLLIGE Karten verschieben den Wiederholungsplan.
-// Sonst ließe sich das Intervall (und damit die Kapitel-Sterne) am selben Tag
-// durch mehrfaches Durchspielen hochpumpen – Sterne sollen messen, wie lange
-// Wissen HÄLT, nicht wie oft geklickt wurde. Außerhalb eines Kapitels legt die
-// Übung keine neuen Plan-Einträge an (Karte ohne Eintrag → nur üben).
+// WICHTIG wie im Üben-Tab: nur FÄLLIGE Karten verschieben den Wiederholungsplan
+// (hooks/useReview.js, Schnappschuss beim Start). Sonst ließe sich das Intervall (und
+// damit die Kapitel-Sterne) am selben Tag durch mehrfaches Durchspielen hochpumpen –
+// Sterne sollen messen, wie lange Wissen HÄLT, nicht wie oft geklickt wurde. Außerhalb
+// eines Kapitels legt die Übung keine neuen Plan-Einträge an (Karte ohne Eintrag → nur
+// üben). Karteikarte: components/Flashcard.jsx (Richtung nach lib/srs.js: cardDirection,
+// Merkhilfe auf der Rückseite). Abschluss: der nächste Schritt (<JourneyNext>), aber nie
+// noch einmal dieselbe Kapitel-Übung.
 // Abschluss-Satz der Karten-Übung: nur behaupten, was wirklich passiert ist.
 export function practiceResult(moved, isChapter) {
   if (moved <= 0) return 'Nichts war fällig – dein Wiederholungsplan bleibt, wie er ist.'
@@ -289,13 +294,19 @@ export function practiceResult(moved, isChapter) {
 }
 
 function CardPractice({ keys: cardKeys, title, chapter = null, onClose }) {
-  const { progress, awardXp, reviewCard, scheduleNew } = useContext(ProgressCtx)
+  const { progress, awardXp, scheduleNew } = useContext(ProgressCtx)
   const keys = useMemo(() => (chapter ? chapterSrsKeys(chapter) : (cardKeys || [])), [chapter, cardKeys])
   const deck = useMemo(() => shuffled(keys), [keys])
   const [idx, setIdx] = useState(0)
   const [flipped, setFlipped] = useState(false)
   const [correct, setCorrect] = useState(0)
-  const [moved, setMoved] = useState(0) // so viele fällige Karten hat diese Übung im Plan bewegt
+  // Fällig beim Start: Eintrag fällig – bzw. im Kapitel auch ohne Eintrag (das sind die
+  // neuen Wörter mit Einführung, die gar nicht bewertet werden). moved = so viele fällige
+  // Karten hat diese Übung im Plan bewegt.
+  const { rate: moveCard, moved } = useReview(() => {
+    const srs = progress.srs || {}
+    return keys.filter(k => isDue(srs[k]) && (srs[k] || chapter))
+  })
 
   // Wörter, die dieser Spieler noch NIE gesehen hat (kein SRS-Eintrag) – etwa
   // weil ein Kapitel nachträglich neue Vokabeln bekam, nachdem es schon
@@ -309,12 +320,11 @@ function CardPractice({ keys: cardKeys, title, chapter = null, onClose }) {
 
   const finished = idx >= deck.length
   const item = deck[idx]
-  const info = item ? srsItemInfo(item) : null
+  const info = item ? srsItemInfo(item, progress.extraPhrases) : null
   const introStep = chapter && item && newWords.has(item) ? chapter.steps.find(s => s.kind === 'intro' && s.jp === item) : null
 
   const rate = (q) => {
-    const entry = (progress.srs || {})[item]
-    if (isDue(entry) && (entry || chapter)) { reviewCard(item, q); setMoved(m => m + 1) }
+    moveCard(item, q)
     if (q >= 3) { awardXp(XP_PER_CARD); setCorrect(c => c + 1) }
     setFlipped(false)
     setIdx(i => i + 1)
@@ -353,41 +363,16 @@ function CardPractice({ keys: cardKeys, title, chapter = null, onClose }) {
         ) : (
           <>
             <p style={{ textAlign: 'center', color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Karte {idx + 1} / {deck.length} · Wie gut kennst du {info.isWord ? 'dieses Wort' : 'dieses Zeichen'}?</p>
-            <Card style={{ textAlign: 'center', minHeight: 180, display: 'flex', flexDirection: 'column', justifyContent: 'center', marginBottom: 16, position: 'relative' }}>
-              <button onClick={() => speakItem(item)} title="Anhören"
-                style={{ position: 'absolute', top: 8, right: 10, background: 'none', border: 'none', fontSize: 18, cursor: 'pointer' }}>🔊</button>
-              <div style={{ fontSize: item.length > 1 ? 52 : 80, fontFamily: JP, marginBottom: 12 }}>{item}</div>
-              {flipped ? (
-                <>
-                  <div style={{ fontSize: 22, fontWeight: 700, color: C.indigo, marginBottom: 4 }}>{info.reading}</div>
-                  {info.sub && <div style={{ fontSize: 13, color: C.textMuted }}>{info.sub}</div>}
-                </>
-              ) : (
-                <div style={{ color: C.textMuted, fontSize: 14 }}>Tippen zum Aufdecken</div>
-              )}
-            </Card>
-            {flipped && [...item].some(c => KANJI_ORIGIN[c]) && (
-              <div style={{ marginBottom: 12 }}><KanjiOrigin jp={item} /></div>
-            )}
-            {!flipped ? (
-              <Btn onClick={() => setFlipped(true)} style={{ width: '100%' }} variant="secondary">Aufdecken</Btn>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
-                {SRS_RATINGS.map(([label, color, q]) => (
-                  <button key={label} onClick={() => rate(q)}
-                    style={{ padding: '10px 4px', borderRadius: 8, border: `2px solid ${color}`, background: `${color}15`, color, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
+            <Flashcard key={idx} itemKey={item} direction={cardDirection(item, (progress.srs || {})[item], { extraPhrases: progress.extraPhrases })}
+              extraPhrases={progress.extraPhrases} flipped={flipped} onFlip={() => setFlipped(true)} onRate={rate} />
           </>
         )}
       </div>
 
       {(finished || keys.length === 0) ? (
         <div style={{ padding: '16px 20px', background: '#fff', borderTop: `1px solid ${C.washiDark}` }}>
-          <Btn onClick={onClose} style={{ width: '100%' }}>Fertig ✓</Btn>
+          <JourneyNext onClose={onClose} closeLabel="Fertig ✓"
+            skip={a => a.action === 'practice' && !!chapter && a.chapterId === chapter.id} />
         </div>
       ) : introStep ? (
         <div style={{ padding: '16px 20px', background: '#fff', borderTop: `1px solid ${C.washiDark}` }}>
@@ -449,7 +434,11 @@ function StoryJournal({ progress, onClose }) {
 // Übung für eine Station: Kapitel mit ihren Sonderfällen, sonst die Karteikarten.
 const chapterPractice = chapter => (chapter ? { chapter, title: chapter.title } : null)
 
-export default function ReiseScreen({ onReview, onComebackCards }) {
+// initialAction (optional, einmalig): eine Aktion aus lib/today.js: nextAction, die ein
+// Abschluss-Bildschirm (<NextStep>) hierher geschickt hat – sie läuft wie der Klick im
+// Heute-Kopf; ein offenes Overlay schließt sich vorher. onConsumeInitial verbraucht sie
+// (Muster wie UebenScreen initialMode).
+export default function ReiseScreen({ onReview, onComebackCards, initialAction, onConsumeInitial }) {
   const { progress, settings, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, bumpChapterStars, scheduleNew, finishComeback, saveQuickTest, markComebackStep } = useContext(ProgressCtx)
   // WICHTIG: Alle Hooks stehen VOR dem ersten frühen return (Overlays weiter unten).
   // Ein Hook dahinter ändert beim Öffnen/Schließen eines Overlays die Hook-Reihenfolge
@@ -553,6 +542,15 @@ export default function ReiseScreen({ onReview, onComebackCards }) {
     else if (a.action === 'practice' && a.chapterId) setPractice(chapterPractice(CHAPTER_BY_ID[a.chapterId]))
     else if (a.action === 'talk' && a.talk) setTalk(a.talk)
   }
+  // Aktion aus einem Abschluss (NavCtx.go in TabiApp): erst alle Overlays schließen, dann
+  // ausführen wie im Heute-Kopf ('comeback' hat kein Ziel – die Willkommens-Karte steht
+  // dann oben auf der Reise).
+  useEffect(() => {
+    if (!initialAction) return
+    setActive(null); setPractice(null); setTalk(null); setSheet(null); setCbOverlay(null); setShowStory(false)
+    runAction(initialAction)
+    onConsumeInitial?.()
+  }, [initialAction]) // eslint-disable-line
   const toCurrent = () => {
     try { currentRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) } catch (e) { /* egal */ }
   }
@@ -590,7 +588,7 @@ export default function ReiseScreen({ onReview, onComebackCards }) {
   //   beim letzten Mal bzw. nach langer Pause eine leichter – nicht schwerer. ─
   if (cbOverlay === 'scene' && lastScene) {
     return (
-      <DialogPlay node={lastScene} alreadyDone preferSpeak onComplete={() => {}}
+      <DialogPlay node={lastScene} alreadyDone preferSpeak onComplete={() => {}} backLabel="Zurück zum Wiedereinstieg →"
         scaffoldOverride={comebackSceneScaffold(cb.stage, lastScene.scaffold)}
         onFinish={() => markStep('scene')} onClose={() => setCbOverlay(null)} />
     )
@@ -649,7 +647,7 @@ export default function ReiseScreen({ onReview, onComebackCards }) {
       // bietet der Abschluss es als nächste Stufe an.
       const follow = talkForScene(active.id)
       return (
-        <DialogPlay node={node} alreadyDone={already} onClose={close}
+        <DialogPlay node={node} alreadyDone={already} onClose={close} backLabel="Zurück zur Reise →"
           onComplete={() => completeDialog(active.id, XP_PER_DIALOG)}
           onFreeTalk={follow && aiReady ? () => { setActive(null); setTalk(follow) } : undefined} />
       )

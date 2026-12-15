@@ -6,6 +6,7 @@ import { Card, Btn, Emoji } from '../components/ui.jsx'
 import { Avatar } from '../components/avatar.jsx'
 import { TappableJp } from '../components/japanese.jsx'
 import { UebenHead } from '../components/ueben.jsx'
+import { JourneyNext } from '../components/JourneyNext.jsx'
 import { speak, stopSpeaking, onSpeechState } from '../lib/speech.js'
 import { SPEECH_INPUT_SUPPORTED, startListening, stopListening } from '../lib/listen.js'
 import { chatTurn } from '../lib/claude.js'
@@ -482,7 +483,12 @@ export default function TalkPlay({ talk, alreadyDone, onComplete, onClose }) {
           ))}
         </Card>
 
-        <Btn onClick={onClose} style={{ width: '100%', marginTop: 16 }}>Fertig →</Btn>
+        {/* Jeder Abschluss führt weiter: der nächste Schritt aus nextAction – aber nie
+            dasselbe Gespräch noch einmal. */}
+        <div style={{ marginTop: 16 }}>
+          <JourneyNext onClose={onClose} closeLabel="Fertig →"
+            skip={a => a.action === 'talk' && a.talk?.id === talk.id} />
+        </div>
       </div>
     )
   }

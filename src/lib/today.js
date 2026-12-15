@@ -169,3 +169,33 @@ export function stationCardSummary(node, progress, { now = new Date() } = {}) {
   }
   return { keys, total: keys.length, firm, due: dueN }
 }
+
+// ─── Abschluss-Bildschirme: der nächste Schritt (<NextStep>) ─────────────────
+// Aus nextAction den einen Knopf für einen Abschluss wählen (components/JourneyNext.jsx).
+//   skip(aktion) → true: diese Aktion NICHT empfehlen – das, was gerade beendet wurde
+//     und nichts mehr bewirken würde (z. B. „Wiederholen“ direkt am Ende der Wiederholung,
+//     dieselbe Kapitel-Übung, dasselbe freie Gespräch). Fällt der Primärknopf weg, rückt
+//     der Zweitknopf von nextAction nach („Trotzdem weiter: …“ bzw. „Weiter: …“).
+//     Ausnahme Tagesregel (act.capped): dort ist der Zweitknopf immer „Trotzdem weiter: …“
+//     – den macht ein Abschluss nie zum Hauptknopf (er drängte sonst genau zu der neuen
+//     Station, die die Tagesregel bremsen soll); dann kein Schritt (null).
+//   prefer 'station': die nächste Station der Reise zuerst (leere Übung: „Lerne erst
+//     etwas auf der Reise“) – ohne nächste Station, im Wiedereinstieg ('comeback') und an
+//     einem gedeckelten Tag (capped) wie sonst.
+// 'comeback' heißt im Heute-Kopf „Willkommen zurück“ (dort ein ruhiger Hinweis über der
+// Willkommens-Karte); als Knopf eines Abschlusses braucht er eine Handlung als Label.
+// → { action, label, sub?, node?, chapterId?, talk? } oder null. 'rest' kommt als ruhiger
+//   Hinweis zurück (kein Ziel, NextStep zeigt ihn ohne Knopf).
+export const COMEBACK_STEP_LABEL = 'Weiter mit dem Wiedereinstieg'
+export function pickNextStep(act, { skip = () => false, prefer } = {}) {
+  if (!act) return null
+  if (prefer === 'station' && act.current && act.kind !== 'comeback' && !act.capped) {
+    const station = { action: 'next', label: nextLabel(act.current), node: act.current }
+    if (!skip(station)) return station
+  }
+  const options = act.capped ? [act.primary] : [act.primary, act.secondary]
+  for (const a of options) {
+    if (a && !skip(a)) return a.action === 'comeback' ? { ...a, label: COMEBACK_STEP_LABEL } : a
+  }
+  return null
+}

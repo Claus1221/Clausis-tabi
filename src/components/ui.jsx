@@ -132,3 +132,35 @@ export function LibSheet({ title, onClose, children }) {
     </div>
   )
 }
+
+// ─── Abschluss-Block „Als Nächstes“ ──────────────────────────────────────────
+// Jeder Abschluss führt weiter: ein Primärknopf mit dem empfohlenen nächsten Schritt und
+// darunter der gewohnte Zweitknopf (Fertig/Zurück). Rein darstellend – ui.jsx bleibt
+// sprachneutral (auch Nepali importiert es). WAS empfohlen wird, entscheidet der Aufrufer
+// (Japanisch: components/JourneyNext.jsx aus lib/today.js: nextAction).
+//   step     { action, label, sub? } oder null; action 'rest' = ruhiger Hinweis ohne Knopf
+//   onGo     (step) → Navigation
+//   fallback Knoten, der ohne Schritt statt des Primärknopfs steht (z. B. „Weiter auf der Reise“)
+//   variant  Farbe des Primärknopfs ('primary' | 'secondary')
+export function NextStep({ step, onGo, onClose, closeLabel = 'Fertig', variant = 'primary', fallback = null }) {
+  const quiet = !!step && step.action === 'rest'
+  const go = !!step && !quiet
+  return (
+    <div data-testid="next-step" data-action={step ? step.action : 'none'}>
+      {go && (
+        <>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: C.textMuted, margin: '4px 0 6px' }}>ALS NÄCHSTES</div>
+          <Btn onClick={() => onGo?.(step)} variant={variant} style={{ width: '100%', marginBottom: step.sub ? 4 : 8 }}>{step.label} →</Btn>
+          {step.sub && <div style={{ fontSize: 12, color: C.textMuted, lineHeight: 1.4, marginBottom: 8 }}>{step.sub}</div>}
+        </>
+      )}
+      {quiet && (
+        <div style={{ fontSize: 14, fontWeight: 700, color: C.matcha, margin: '4px 0 10px' }}>{step.label}</div>
+      )}
+      {!go && fallback}
+      {onClose && (
+        <Btn onClick={onClose} variant={go || fallback ? 'ghost' : 'primary'} style={{ width: '100%' }}>{closeLabel}</Btn>
+      )}
+    </div>
+  )
+}

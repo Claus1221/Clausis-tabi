@@ -3,15 +3,14 @@ import { C, JP } from '../theme.js'
 import { ProgressCtx } from '../state/ProgressContext.js'
 import { dueItems } from '../useProgress.js'
 import { KANA_DATA } from '../data/kana.js'
-import { KANJI_ORIGIN } from '../data/kanjiOrigin.js'
 import { GRAMMAR } from '../data/grammar.js'
 import { DIALOGS } from '../data/dialogs.js'
 import { XP_PER_CARD, XP_PER_DIALOG, XP_PER_TALK } from '../lib/xp.js'
 import { completedKanaList } from '../lib/kanaStats.js'
-import { speak, speakItem } from '../lib/speech.js'
+import { speak } from '../lib/speech.js'
 import { SPEECH_INPUT_SUPPORTED } from '../lib/listen.js'
 import { hasApiKey } from '../lib/claude.js'
-import { srsItemInfo, SRS_RATINGS, shuffled, buildRounds, feedbackColor } from '../lib/srs.js'
+import { srsItemInfo, cardDirection, shuffled, buildRounds, feedbackColor } from '../lib/srs.js'
 import { talkForScene, grammarTalk } from '../lib/talk.js'
 import { situationWorlds } from '../lib/situations.js'
 import { weakKanaInfo } from '../lib/weakKana.js'
@@ -22,12 +21,18 @@ import { comebackState } from '../lib/comeback.js'
 import { startSession, rateCard, currentCard, isFinished, addCards } from '../lib/reviewSession.js'
 import { pickDrill } from '../lib/grammarSrs.js'
 import { Emoji, Card, Btn } from '../components/ui.jsx'
-import { CardNote, KanjiOrigin, TappableJp } from '../components/japanese.jsx'
 import { UebenHead, UebenEmpty, UebenDone } from '../components/ueben.jsx'
+import { Flashcard } from '../components/Flashcard.jsx'
+import { JourneyNext } from '../components/JourneyNext.jsx'
+import { useReview } from '../hooks/useReview.js'
 import { BuildStep } from '../components/BuildStep.jsx'
 import { GrammarDrill } from '../components/grammarDrill.jsx'
 import { DialogPlay } from './players.jsx'
 import TalkPlay from './talk.jsx'
+
+// Am Ende der Wiederholung nie „Wiederholen“ empfehlen (das deckt „N weitere“ ab) und
+// keinen ruhigen „Für heute geschafft“-Hinweis doppelt zur Überschrift.
+const skipReview = a => a.action === 'review' || a.action === 'rest'
 
 // Die eine Wiederholung (Modus 'due') bzw. Fleiß (Modus 'free'). 'due' = das
 // gedeckelte, priorisierte Deck aus lib/reviewPlan.js – alle Wiederholen-Einstiege
@@ -40,8 +45,12 @@ import TalkPlay from './talk.jsx'
 // comeback: Auffrischungs-Karten des Willkommens-Ablaufs (lib/comeback.js) – das Deck
 // kommt aus comebackOpenDeck (noch offene Karten und Kana-Plätze des Ablaufs); danach
 // führt „Weiter“ zurück zur Reise, wo der Ablauf weitergeht.
+// Abschluss: „Für heute geschafft“ + „N weitere“ wie bisher, dazu der nächste Schritt aus
+// nextAction (<JourneyNext>) – aber nie „Wiederholen“ (das deckt „N weitere“ ab).
 function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeback = false }) {
-  const { progress, awardXp, reviewCard, settings } = useContext(ProgressCtx)
+  const { progress, awardXp, settings } = useContext(ProgressCtx)
+  // Die eine Schreibstelle in den Plan; „fällig + erste Bewertung“ entscheidet die Sitzung.
+  const plan = useReview()
 
   const learned = learnedItems(progress)
 
@@ -126,9 +135,14 @@ function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeb
               : 'Aktuell sind keine Wiederholungen fällig. Du kannst trotzdem zur Übung alle gelernten Karten durchgehen.'}
         </p>
         {doneForToday && <Btn onClick={addMore} style={{ width: '100%', marginBottom: 8 }}>{moreCount(more.length)}</Btn>}
-        {onJourney && mode === 'due' && <Btn onClick={onJourney} variant={doneForToday ? 'secondary' : 'primary'} style={{ width: '100%', marginBottom: 8 }}>Weiter auf der Reise →</Btn>}
         {canFree && !doneForToday && <Btn onClick={startFree} variant="secondary" style={{ width: '100%', marginBottom: 8 }}>🔥 Trotzdem üben</Btn>}
-        <Btn onClick={onClose} variant="ghost" style={{ width: '100%' }}>Zurück</Btn>
+        {mode === 'due' ? (
+          <JourneyNext skip={skipReview} onClose={onClose} closeLabel="Zurück" variant={doneForToday ? 'secondary' : 'primary'}
+            fallback={onJourney && <Btn onClick={onJourney} variant={doneForToday ? 'secondary' : 'primary'} style={{ width: '100%', marginBottom: 8 }}>Weiter auf der Reise →</Btn>} />
+        ) : (
+          // Fleiß ohne Gelerntes: wie die leeren Werkzeug-Übungen zuerst die nächste Station.
+          <JourneyNext prefer="station" onClose={onClose} closeLabel="Zurück" />
+        )}
       </div>
     )
   }
@@ -161,19 +175,22 @@ function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeb
           {lapses > 0 && ` · ${lapses}× wiederholt`}
         </p>
         {canMore && <Btn onClick={addMore} style={{ width: '100%', marginBottom: 8 }}>{moreCount(more.length)}</Btn>}
-        {mode === 'due' && onJourney && (
-          <Btn onClick={onJourney} variant={canMore ? 'secondary' : 'primary'} style={{ width: '100%', marginBottom: 8 }}>Weiter auf der Reise →</Btn>
-        )}
         {mode === 'free' && learned.length > 0 && (
           <Btn onClick={startFree} style={{ width: '100%', marginBottom: 8 }}>🔥 Noch eine Runde</Btn>
         )}
-        <Btn onClick={onClose} variant="ghost" style={{ width: '100%' }}>Fertig</Btn>
+        {mode === 'due' ? (
+          <JourneyNext skip={skipReview} onClose={onClose} variant={canMore ? 'secondary' : 'primary'}
+            fallback={onJourney && <Btn onClick={onJourney} variant={canMore ? 'secondary' : 'primary'} style={{ width: '100%', marginBottom: 8 }}>Weiter auf der Reise →</Btn>} />
+        ) : (
+          <JourneyNext onClose={onClose} variant="secondary" />
+        )}
       </div>
     )
   }
 
   const info = srsItemInfo(item, progress.extraPhrases)
   const isRepeat = repeats.includes(item)
+  const direction = cardDirection(item, (progress.srs || {})[item], { extraPhrases: progress.extraPhrases })
 
   // Zug, der gerade angezeigt wird (jede Bewertung erhöht passed oder lapses um 1).
   // Kämen zwei Aufrufe vor dem nächsten Render an (Doppeltipp, doppeltes onDone),
@@ -192,7 +209,7 @@ function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeb
     const { state, review } = rateCard(liveRef.current, quality)
     if (state === liveRef.current) return
     liveRef.current = state
-    if (review) reviewCard(review.key, review.quality)
+    plan.rate(item, quality, { wasDue: !!review })
     if (quality >= 3) awardXp(XP_PER_CARD)
     setRound(r => ({ ...r, s: state }))
     setFlipped(false)
@@ -214,48 +231,9 @@ function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeb
         <GrammarSrsCard key={`${item}/${passed}/${lapses}`} topic={info.topic}
           onDone={ok => rate(ok ? 4 : 1)} />
       ) : (
-      <>
-      <Card style={{ textAlign: 'center', minHeight: 180, display: 'flex', flexDirection: 'column', justifyContent: 'center', marginBottom: 16, position: 'relative' }}>
-        {isRepeat && (
-          <div style={{ position: 'absolute', top: 10, left: 12, fontSize: 11, color: C.shu, fontWeight: 600 }}>🔁 nochmal</div>
-        )}
-        <button onClick={() => speakItem(item)} title="Anhören"
-          style={{ position: 'absolute', top: 8, right: 10, background: 'none', border: 'none', fontSize: 18, cursor: 'pointer' }}>🔊</button>
-        <div style={{ fontSize: item.length > 6 ? 30 : item.length > 1 ? 52 : 80, fontFamily: JP, marginBottom: 12, lineHeight: 1.3 }}>{item}</div>
-        {flipped ? (
-          <>
-            <div style={{ fontSize: 22, fontWeight: 700, color: C.indigo, marginBottom: 4 }}>{info.reading}</div>
-            {info.sub && <div style={{ fontSize: 13, color: C.textMuted }}>{info.sub}</div>}
-          </>
-        ) : (
-          <div style={{ color: C.textMuted, fontSize: 14 }}>Tippen zum Aufdecken</div>
-        )}
-      </Card>
-
-      {flipped && [...item].some(c => KANJI_ORIGIN[c]) && (
-        <div style={{ marginBottom: 12 }}>
-          <KanjiOrigin jp={item} />
-        </div>
-      )}
-
-      {flipped && <CardNote itemKey={item} />}
-
-      {!flipped ? (
-        <Btn onClick={() => setFlipped(true)} style={{ width: '100%' }} variant="secondary">
-          Aufdecken
-        </Btn>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
-          {SRS_RATINGS.map(([label, color, q]) => (
-            <button key={label} onClick={() => rate(q)}
-              style={{ padding: '10px 4px', borderRadius: 8, border: `2px solid ${color}`,
-                background: `${color}15`, color, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      </>
+        <Flashcard key={`${item}/${passed}/${lapses}`} itemKey={item} direction={direction}
+          extraPhrases={progress.extraPhrases} badge={isRepeat ? '🔁 nochmal' : null}
+          flipped={flipped} onFlip={() => setFlipped(true)} onRate={rate} />
       )}
     </div>
   )
@@ -264,6 +242,11 @@ function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeb
 // Zieht bei jedem Auftauchen eine ANDERE Übung aus dem Thema – geübt werden soll
 // die Regel, nicht das Auswendiglernen einer bestimmten Frage. Themen ohne
 // Übungen blockieren nicht: sie werden durchgewinkt statt die Runde anzuhalten.
+// Bewusst KEINE Flashcard: Grammatik-Karten sind Lückensatz-Aufgaben (GrammarDrill) mit
+// automatischer Auswertung – kein Aufdecken, keine vier Selbstbewertungs-Knöpfe, keine
+// Abfragerichtung. Die Bewertung (richtig = 4, falsch = 1) läuft über onDone in denselben
+// Bewertungsweg wie jede Karteikarte – also auch über hooks/useReview.js
+// („nur fällige Karten bewegen den Plan“).
 function GrammarSrsCard({ topic, onDone }) {
   const [ex] = useState(() => pickDrill(topic))
   if (!ex) {
@@ -297,29 +280,11 @@ function PracticeQuiz({ mode, onClose }) {
   }, [mode, idx]) // eslint-disable-line
 
   if (learned.length < 4) {
-    return (
-      <div style={{ padding: 24, textAlign: 'center' }}>
-        <div style={{ fontSize: 48, marginBottom: 12 }}>📚</div>
-        <h3 style={{ fontSize: 18, marginBottom: 8 }}>Noch zu wenig gelernt</h3>
-        <p style={{ color: C.textMuted, marginBottom: 16 }}>
-          Lerne zuerst ein paar Kana auf der Reise – dann kannst du sie hier üben.
-        </p>
-        <Btn onClick={onClose}>Zurück</Btn>
-      </div>
-    )
+    return <UebenEmpty onClose={onClose} text="Lerne zuerst ein paar Kana auf der Reise – dann kannst du sie hier üben." next={emptyNext(onClose)} />
   }
 
   if (idx >= rounds.length) {
-    return (
-      <div style={{ padding: 24, textAlign: 'center' }}>
-        <div style={{ fontSize: 48, marginBottom: 12 }}>🎉</div>
-        <h3 style={{ fontSize: 18, marginBottom: 8 }}>Übung fertig!</h3>
-        <p style={{ color: C.textMuted, marginBottom: 16 }}>
-          {correctCount} / {rounds.length} richtig · +{correctCount * XP_PER_CARD} XP
-        </p>
-        <Btn onClick={onClose}>Fertig</Btn>
-      </div>
-    )
+    return <UebenDone correct={correctCount} total={rounds.length} onClose={onClose} next={doneNext(onClose)} />
   }
 
   const revealed = answer !== null
@@ -393,6 +358,11 @@ function PracticeQuiz({ mode, onClose }) {
 
 // ─── Screens ─────────────────────────────────────────────────────────────────
 
+// Abschlüsse der Werkzeug-Übungen: der nächste Schritt aus nextAction (<JourneyNext>)
+// statt eines reinen „Fertig“; leere Übung → zuerst die nächste Station der Reise.
+const doneNext = onClose => <JourneyNext onClose={onClose} />
+const emptyNext = onClose => <JourneyNext prefer="station" onClose={onClose} closeLabel="Zurück" />
+
 // Tagesstatus — war früher der „Heute"-Tab, jetzt eingebettet im Kopf der Reise.
 
 // Tippen: Kana ansehen, Lesung (Romaji) per Tastatur eingeben.
@@ -407,8 +377,8 @@ function TypeQuiz({ onClose }) {
   const inputRef = useRef(null)
   useEffect(() => { inputRef.current?.focus() }, [idx])
 
-  if (learned.length < 1) return <UebenEmpty onClose={onClose} text="Lerne zuerst ein paar Kana – dann kannst du sie hier tippen." />
-  if (idx >= rounds.length) return <UebenDone correct={correct} total={rounds.length} onClose={onClose} />
+  if (learned.length < 1) return <UebenEmpty onClose={onClose} text="Lerne zuerst ein paar Kana – dann kannst du sie hier tippen." next={emptyNext(onClose)} />
+  if (idx >= rounds.length) return <UebenDone correct={correct} total={rounds.length} onClose={onClose} next={doneNext(onClose)} />
 
   const cur = rounds[idx]
   const answer = KANA_DATA[cur]?.romaji
@@ -453,8 +423,8 @@ function SentenceQuiz({ onClose }) {
   const [idx, setIdx] = useState(0)
   const [solved, setSolved] = useState(false)
 
-  if (rounds.length === 0) return <UebenEmpty onClose={onClose} text="Lerne zuerst Grammatik – dann kannst du hier Sätze bauen." />
-  if (idx >= rounds.length) return <UebenDone total={rounds.length} onClose={onClose} />
+  if (rounds.length === 0) return <UebenEmpty onClose={onClose} text="Lerne zuerst Grammatik – dann kannst du hier Sätze bauen." next={emptyNext(onClose)} />
+  if (idx >= rounds.length) return <UebenDone total={rounds.length} onClose={onClose} next={doneNext(onClose)} />
   const last = idx === rounds.length - 1
 
   return (
@@ -467,30 +437,25 @@ function SentenceQuiz({ onClose }) {
 }
 
 function MixQuiz({ onClose }) {
-  const { progress, reviewCard, settings } = useContext(ProgressCtx)
+  const { progress, settings } = useContext(ProgressCtx)
   const kana = completedKanaList(progress.completedLessons || [])
   const learnedAll = learnedItems(progress)
   const sentencePool = GRAMMAR.filter(g => (progress.completedGrammar || []).includes(g.id)).flatMap(g => g.examples)
 
   const [tasks] = useState(() => buildMixTasks({ kana, learnedAll, sentencePool, settings }))
-  // Nur WIRKLICH fällige Karten verschieben den Wiederholungsplan (wie bei „Fleiß").
-  const [dueSet, setDueSet] = useState(() => new Set(dueItems(progress, learnedAll)))
+  // Nur WIRKLICH fällige Karten verschieben den Wiederholungsplan (wie bei „Fleiß"):
+  // Schnappschuss der fälligen Karten beim Start, Regel in hooks/useReview.js.
+  const { rate: cardReview } = useReview(() => dueItems(progress, learnedAll))
   const [idx, setIdx] = useState(0)
   const [score, setScore] = useState(0)
 
   if (tasks.length === 0) {
-    return <UebenEmpty onClose={onClose} text="Lerne erst ein paar Kana, Wörter oder Grammatik – dann mischt die Wiederholung daraus." />
+    return <UebenEmpty onClose={onClose} text="Lerne erst ein paar Kana, Wörter oder Grammatik – dann mischt die Wiederholung daraus." next={emptyNext(onClose)} />
   }
   if (idx >= tasks.length) {
-    return <UebenDone correct={score} total={tasks.length} onClose={onClose} />
+    return <UebenDone correct={score} total={tasks.length} onClose={onClose} next={doneNext(onClose)} />
   }
 
-  const cardReview = (item, q) => {
-    if (dueSet.has(item)) {
-      reviewCard(item, q)
-      setDueSet(prev => { const n = new Set(prev); n.delete(item); return n })
-    }
-  }
   const next = (ok) => { if (ok) setScore(s => s + 1); setIdx(i => i + 1) }
 
   return (
@@ -620,40 +585,12 @@ function MixStep({ task, cardReview, onNext }) {
         </>
       )
     }
+    const direction = cardDirection(task.item, (progress.srs || {})[task.item], { extraPhrases: progress.extraPhrases })
     return (
       <>
         {chip}
-        <Card style={{ textAlign: 'center', minHeight: 180, display: 'flex', flexDirection: 'column', justifyContent: 'center', marginBottom: 16, position: 'relative' }}>
-          <button onClick={() => speakItem(task.item)} title="Anhören"
-            style={{ position: 'absolute', top: 8, right: 10, background: 'none', border: 'none', fontSize: 18, cursor: 'pointer' }}>🔊</button>
-          <div style={{ fontSize: task.item.length > 1 ? 52 : 80, fontFamily: JP, marginBottom: 12 }}>{task.item}</div>
-          {flipped ? (
-            <>
-              <div style={{ fontSize: 22, fontWeight: 700, color: C.indigo, marginBottom: 4 }}>{info.reading}</div>
-              {info.sub && <div style={{ fontSize: 13, color: C.textMuted }}>{info.sub}</div>}
-            </>
-          ) : (
-            <div style={{ color: C.textMuted, fontSize: 14 }}>Tippen zum Aufdecken</div>
-          )}
-        </Card>
-        {flipped && [...task.item].some(c => KANJI_ORIGIN[c]) && (
-          <div style={{ marginBottom: 12 }}>
-            <KanjiOrigin jp={task.item} />
-          </div>
-        )}
-        {flipped && <CardNote itemKey={task.item} />}
-        {!flipped ? (
-          <Btn onClick={() => setFlipped(true)} style={{ width: '100%' }} variant="secondary">Aufdecken</Btn>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
-            {SRS_RATINGS.map(([label, color, q]) => (
-              <button key={label} onClick={() => rate(q)}
-                style={{ padding: '10px 4px', borderRadius: 8, border: `2px solid ${color}`, background: `${color}15`, color, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        <Flashcard itemKey={task.item} direction={direction} extraPhrases={progress.extraPhrases}
+          flipped={flipped} onFlip={() => setFlipped(true)} onRate={rate} />
       </>
     )
   }
@@ -924,8 +861,19 @@ export default function UebenScreen({ initialMode, onConsumeInitial, onJourney }
   const [scene, setScene] = useState(null)        // laufende Szene (ID) aus „Situationen“
   const [talk, setTalk] = useState(null)          // laufendes freies Gespräch
   const [toolsOpen, setToolsOpen] = useState(null) // null = automatisch (schwache Kana)
-  // einmaligen Deep-Link (z. B. „Wiederholen" aus dem Heute-Kopf) verbrauchen
-  useEffect(() => { if (initialMode) onConsumeInitial?.() }, [])
+  const [run, setRun] = useState(0)                // je Deep-Link eine frische Übung (key)
+  // Einmaligen Deep-Link (z. B. „Wiederholen" aus dem Heute-Kopf oder aus einem
+  // <NextStep>-Abschluss) ausführen und verbrauchen. Kommt er, während der Tab schon
+  // offen ist, schließt er eine laufende Szene/ein Gespräch und startet die Übung neu.
+  // Beim ersten Rendern steht der Modus schon (useState oben) – nur verbrauchen.
+  const firstLink = useRef(true)
+  useEffect(() => {
+    const first = firstLink.current
+    firstLink.current = false
+    if (!initialMode) return
+    if (!first) { setMode(initialMode); setScene(null); setTalk(null); setRun(r => r + 1) }
+    onConsumeInitial?.()
+  }, [initialMode]) // eslint-disable-line
 
   const close = () => setMode(null)
   // Freie Gespräche brauchen einen eigenen Anthropic-Key (der Gesprächspartner wird
@@ -948,15 +896,15 @@ export default function UebenScreen({ initialMode, onConsumeInitial, onJourney }
     return <DialogPlay node={node} alreadyDone={(progress.completedDialogs || []).includes(scene)}
       onComplete={() => completeDialog(scene, XP_PER_DIALOG)}
       onFreeTalk={follow && aiReady ? () => { setScene(null); setTalk(follow) } : undefined}
-      onClose={() => setScene(null)} />
+      backLabel="Zurück zum Üben →" onClose={() => setScene(null)} />
   }
 
   // 'review' ist die eine Wiederholung; 'srs' bleibt als alter Name gültig.
-  if (mode === 'review' || mode === 'srs') return <SRSQuiz onClose={close} onJourney={onJourney} />
+  if (mode === 'review' || mode === 'srs') return <SRSQuiz key={run} onClose={close} onJourney={onJourney} />
   // „N weitere“ von der Fertig-Karte: gleiche Sitzung, aber gleich mit Nachschub.
-  if (mode === 'reviewMore') return <SRSQuiz extra onClose={close} onJourney={onJourney} />
+  if (mode === 'reviewMore') return <SRSQuiz key={run} extra onClose={close} onJourney={onJourney} />
   // Auffrischungs-Karten des Willkommens-Ablaufs (Reise → Wiedereinstieg).
-  if (mode === 'comeback') return <SRSQuiz comeback onClose={close} onJourney={onJourney} />
+  if (mode === 'comeback') return <SRSQuiz key={run} comeback onClose={close} onJourney={onJourney} />
   if (mode === 'mix') return <MixQuiz onClose={close} />
   if (mode === 'fleiss') return <SRSQuiz initialMode="free" onClose={close} />
   if (mode === 'erkennen' || mode === 'hoeren') return <PracticeQuiz mode={mode} onClose={close} />

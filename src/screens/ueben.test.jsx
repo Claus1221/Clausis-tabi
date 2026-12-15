@@ -9,6 +9,7 @@ import { renderToString } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import UebenScreen from './ueben.jsx'
 import { ProgressCtx } from '../state/ProgressContext.js'
+import { NavCtx } from '../state/NavContext.js'
 import { getSettings } from '../useProgress.js'
 import { PATH } from '../data/path.js'
 import { completedKanaList } from '../lib/kanaStats.js'
@@ -133,3 +134,61 @@ describe('UebenScreen – drei Gruppen', () => {
     expect(body.slice(firstReturn)).not.toMatch(/\buse[A-Z]\w*\(/)
   })
 })
+
+// Übungen direkt über initialMode (Deep-Link) – mit Navigation, damit <NextStep> greift.
+const renderMode = (progress, initialMode) => renderToString(
+  <ProgressCtx.Provider value={{
+    progress, settings: getSettings(progress), loading: false,
+    awardXp: noop, completeDialog: noop, completeTalk: noop, reviewCard: noop, saveNote: noop,
+  }}>
+    <NavCtx.Provider value={{ go: () => {} }}>
+      <UebenScreen initialMode={initialMode} onJourney={() => {}} />
+    </NavCtx.Provider>
+  </ProgressCtx.Provider>,
+).replace(/<!-- -->/g, '')
+
+describe('UebenScreen – Übungen mit der einen Karteikarte und <NextStep> (Stufe 5)', () => {
+  it('Wiederholung (c20): die Karteikarte aus components/Flashcard.jsx', () => {
+    const html = renderMode({ ...c20, xpByDate: {} }, 'review')
+    expect(html).toContain('data-testid="flashcard"')
+    expect(html).toContain('Aufdecken')
+    expect(html).toMatch(/gekonnt · noch \d+/)
+  })
+  it('Wiederholung ohne fällige Karten: „Nichts fällig“ und der nächste Schritt – nie „Wiederholen“', () => {
+    const html = renderMode({ ...beginner, srs: strongKana(beginner.completedLessons), xpByDate: {} }, 'review')
+    expect(html).toContain('Nichts fällig')
+    expect(html).toContain('data-testid="next-step"')
+    expect(html).not.toContain('data-action="review"')
+    expect(html).toContain('Weiter: ')
+    expect(html).toContain('>Zurück<')
+  })
+  it('leere Werkzeug-Übung: zuerst die nächste Station der Reise', () => {
+    const html = renderMode({ ...beginner, completedLessons: [], completedGrammar: [], srs: {}, xpByDate: {} }, 'satzbau')
+    expect(html).toContain('Noch zu wenig gelernt')
+    expect(html).toContain('data-action="next"')
+    expect(html).toContain('Weiter: ')
+  })
+  it('Fleiß ohne Gelerntes: „Noch nichts zu üben“ und zuerst die nächste Station', () => {
+    const html = renderMode({ ...beginner, completedLessons: [], completedWordBlocks: [], completedGrammar: [], completedChapters: [], srs: {}, xpByDate: {} }, 'fleiss')
+    expect(html).toContain('Noch nichts zu üben')
+    expect(html).toContain('data-action="next"')
+    expect(html).toContain('Weiter: ')
+    expect(html).toContain('>Zurück<')
+  })
+  it('Erkennen mit zu wenig Kana: gemeinsamer Leer-Bildschirm samt nächstem Schritt', () => {
+    const html = renderMode({ ...beginner, completedLessons: [], srs: {}, xpByDate: {} }, 'erkennen')
+    expect(html).toContain('Lerne zuerst ein paar Kana auf der Reise')
+    expect(html).toContain('data-testid="next-step"')
+  })
+  it('ohne Navigation bleibt das Ende wie bisher (Zurück)', () => {
+    const html = renderToString(
+      <ProgressCtx.Provider value={{ progress: { ...beginner, completedLessons: [], srs: {}, xpByDate: {} }, settings: getSettings(beginner), awardXp: noop }}>
+        <UebenScreen initialMode="tippen" />
+      </ProgressCtx.Provider>,
+    )
+    expect(html).toContain('Noch zu wenig gelernt')
+    expect(html).not.toContain('ALS NÄCHSTES')
+    expect(html).toContain('>Zurück<')
+  })
+})
+

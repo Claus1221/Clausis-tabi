@@ -8,6 +8,8 @@ import { isGrammarKey, topicForKey } from './grammarSrs.js'
 // Anzeige-Infos für eine SRS-Karte (Kana, Wort-Kanji, eine aus einem freien
 // Gespräch übernommene Wendung oder ein Grammatik-Thema). `extra` ist
 // progress.extraPhrases – ohne das Argument verhält sich die Funktion wie bisher.
+// `de` (nur bei Wörtern/Wendungen): die reine deutsche Bedeutung – Grundlage der
+// Abfragerichtung Deutsch → Japanisch (cardDirection unten).
 export function srsItemInfo(key, extra) {
   // Grammatik-Karten sehen anders aus als Vokabelkarten: vorne steht kein Wort,
   // sondern eine Aufgabe (siehe components/grammarDrill.jsx).
@@ -16,11 +18,11 @@ export function srsItemInfo(key, extra) {
     return { reading: topic?.glyph, sub: topic?.title, isWord: false, isGrammar: true, topic }
   }
   const w = WORD_BY_KANJI[key]
-  if (w) return { reading: w.kana, sub: `${w.romaji} · ${w.de}`, isWord: true }
+  if (w) return { reading: w.kana, sub: `${w.romaji} · ${w.de}`, isWord: true, de: w.de }
   const cw = CHAPTER_WORD[key]   // Kapitel-Vokabel (nicht im Wort-Lexikon)
-  if (cw) return { reading: cw.reading, sub: cw.de, isWord: true }
+  if (cw) return { reading: cw.reading, sub: cw.de, isWord: true, de: cw.de }
   const ph = extra?.[key]        // Wendung aus einem Gespräch
-  if (ph) return { reading: ph.kana || key, sub: ph.de, isWord: true, fromTalk: true }
+  if (ph) return { reading: ph.kana || key, sub: ph.de, isWord: true, fromTalk: true, de: ph.de }
   const d = KANA_DATA[key]
   return { reading: d?.romaji, sub: d?.tip, isWord: false }
 }
@@ -98,4 +100,35 @@ export function srsStageIndex(entry) {
   if (!entry) return 0
   for (let i = SRS_STAGES.length - 1; i >= 0; i--) if (SRS_STAGES[i].test(entry)) return i
   return 0
+}
+
+// Japanische Schrift: Hiragana, Katakana (auch Halbbreite), Kanji, 〜 und 々.
+const JP_SCRIPT = /[\u3005\u301c\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f]/
+
+// Darf die Karte Deutsch → Japanisch gefragt werden? Nur Wörter/Wendungen mit einer
+// deutschen Bedeutung, die selbst keine japanische Schrift enthält (sonst stünde die
+// Antwort schon auf der Vorderseite). info = srsItemInfo(...).
+export function askableInGerman(info) {
+  return !!info && !!info.isWord && !info.isGrammar && !!info.de && !JP_SCRIPT.test(info.de)
+}
+
+// Abfragerichtung einer Karteikarte (components/Flashcard.jsx):
+//   'jp-de' – vorn die Schrift, aufgedeckt Lesung und Bedeutung (wie bisher)
+//   'de-jp' – vorn die deutsche Bedeutung, aufgedeckt Schrift, Lesung und Ton
+// Eine Darstellungsvariante im SELBEN SRS-Eintrag: kein neuer Schlüssel, kein neues Feld.
+// Regeln:
+//   • Kana, Grammatik und alles ohne deutsche Bedeutung: immer 'jp-de'.
+//   • Steht in der Bedeutung selbst japanische Schrift (z. B. 半: „halb (〜時半 = halb
+//     nach)“), verriete die Vorderseite die Antwort: immer 'jp-de' (askableInGerman).
+//   • Wörter/Wendungen unter Stufe 2 (Neu, Lernphase): 'jp-de' – erst erkennen, dann abrufen.
+//   • Ab Stufe 2 (Vertraut) abwechselnd, nach der Parität von entry.reps: stabil, solange
+//     die Karte unbewertet ist (kein Richtungswechsel bei jedem Rendern), aber über die
+//     Wiederholungen hinweg kommen beide Richtungen dran. `salt` (optional, ganzzahlig)
+//     verschiebt die Parität, falls ein Aufrufer gezielt die andere Richtung zuerst will.
+export function cardDirection(key, entry, { extraPhrases, salt = 0 } = {}) {
+  const info = srsItemInfo(key, extraPhrases)
+  if (!askableInGerman(info)) return 'jp-de'
+  if (srsStageIndex(entry) < 2) return 'jp-de'
+  const n = (Number(entry.reps) || 0) + (Number(salt) || 0)
+  return Math.abs(n) % 2 === 1 ? 'de-jp' : 'jp-de'
 }

@@ -2,6 +2,7 @@ import { useState, useEffect, lazy, Suspense } from 'react'
 import { useAuth } from './AuthGate.jsx'
 import { useProgress, getSettings, localDate } from './useProgress.js'
 import { ProgressCtx } from './state/ProgressContext.js'
+import { NavCtx, navTarget } from './state/NavContext.js'
 import { C, JP } from './theme.js'
 import { TabBar } from './components/ui.jsx'
 import { completedKanaList } from './lib/kanaStats.js'
@@ -24,6 +25,7 @@ export default function TabiApp() {
   const [tab, setTab] = useState('reise')
   const [prevTab, setPrevTab] = useState('reise')   // Rücksprung aus den Einstellungen
   const [uebenMode, setUebenMode] = useState(null)  // gewünschter Übungsmodus beim Tab-Wechsel
+  const [reiseAction, setReiseAction] = useState(null) // einmalige Aktion für die Reise (NextStep)
   const { user, recheckAccess } = useAuth()
   const { progress, loading, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset } = useProgress(user?.uid, 'ja', { onDenied: recheckAccess })
   const settings = getSettings(progress)
@@ -50,11 +52,26 @@ export default function TabiApp() {
   // mode 'comeback' = die Auffrischungs-Karten des Willkommens-Ablaufs.
   const startReview = (mode = 'review') => { setUebenMode(mode); setTab('ueben') }
 
+  // Nächster Schritt aus einem Abschluss-Bildschirm (<NextStep>, components/JourneyNext.jsx):
+  // führt eine Aktion aus lib/today.js: nextAction aus – an EINER Stelle für alle Abschlüsse.
+  //   'review'                              → Üben-Tab, die eine Wiederholung
+  //   'comeback' · 'next' · 'practice' · 'talk' → Reise-Tab; ReiseScreen führt sie dort aus
+  //                                           wie den Klick im Heute-Kopf (initialAction)
+  //   'rest'                                → nichts (kein Ziel; Regel: state/NavContext.js)
+  // Ein offenes Vollbild-Overlay schließt sich dabei: beim Tab-Wechsel durch das Neu-
+  // Einhängen des Screens, im selben Tab durch den Effekt von initialAction/initialMode.
+  const go = a => {
+    const target = navTarget(a)
+    if (target === 'ueben') startReview()
+    else if (target === 'reise') { setReiseAction(a); setTab('reise') }
+  }
+
   // Einstellungen öffnen/schließen (merkt sich den vorherigen Tab für den Rücksprung).
   const openSettings = () => { setPrevTab(tab); setTab('einstellungen') }
 
   const screens = {
-    reise: <ReiseScreen onReview={() => startReview()} onComebackCards={() => startReview('comeback')} />,
+    reise: <ReiseScreen onReview={() => startReview()} onComebackCards={() => startReview('comeback')}
+      initialAction={reiseAction} onConsumeInitial={() => setReiseAction(null)} />,
     ueben: <UebenScreen initialMode={uebenMode} onConsumeInitial={() => setUebenMode(null)} onJourney={() => setTab('reise')} />,
     meinjapanisch: <MeinJapanischScreen />,
     einstellungen: <SettingsScreen onClose={() => setTab(prevTab)} />,
@@ -62,6 +79,7 @@ export default function TabiApp() {
 
   return (
     <ProgressCtx.Provider value={{ progress, settings, loading, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset }}>
+    <NavCtx.Provider value={{ go }}>
     <div className="app-shell" style={{
       maxWidth: 480, margin: '0 auto', height: '100vh',
       display: 'flex', flexDirection: 'column', position: 'relative',
@@ -127,6 +145,7 @@ export default function TabiApp() {
 
       <TabBar active={tab} setActive={setTab} />
     </div>
+    </NavCtx.Provider>
     </ProgressCtx.Provider>
   )
 }

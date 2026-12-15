@@ -17,14 +17,14 @@ import beginner from '../../test/fixtures/progress-beginner.json'
 // eingebundene Bezeichner und Fehler im Kopf-/Karten-Aufbau ab (vgl. den Absturz,
 // den dcfeb5a behoben hat). Effekte laufen beim Server-Rendern nicht.
 const noop = async () => {}
-const render = progress => renderToString(
+const render = (progress, props = {}) => renderToString(
   <ProgressCtx.Provider value={{
     progress, settings: getSettings(progress), loading: false,
     awardXp: noop, completeLesson: noop, completeWordBlock: noop, completeGrammar: noop, completeChapter: noop,
     completeDialog: noop, completeTalk: noop, reviewCard: noop, scheduleNew: noop, bumpChapterStars: noop,
     finishComeback: noop, saveQuickTest: noop, markComebackStep: noop,
   }}>
-    <ReiseScreen onReview={() => {}} onComebackCards={() => {}} />
+    <ReiseScreen onReview={() => {}} onComebackCards={() => {}} {...props} />
   </ProgressCtx.Provider>,
 )
 
@@ -69,5 +69,18 @@ describe('ReiseScreen', () => {
     expect(practiceResult(0, true)).toBe('Nichts war fällig – dein Wiederholungsplan bleibt, wie er ist.')
     expect(practiceResult(1, false)).toBe('1 fällige Karte ist in deinem Wiederholungsplan weitergerückt.')
     expect(practiceResult(3, true)).toBe('3 fällige Karten sind in deinem Wiederholungsplan weitergerückt. Das zählt für die Sterne dieses Kapitels.')
+  })
+  it('initialAction (aus einem Abschluss) rendert ohne Absturz; ausgeführt wird sie im Effekt', () => {
+    const html = render({ ...c20, xpByDate: {} }, { initialAction: { action: 'next', label: 'Weiter', node: null }, onConsumeInitial: () => {} })
+    expect(html).toContain('data-testid="today-bar"')
+  })
+  it('Rücksprungtext der Szene richtet sich nach dem Ort', () => {
+    const reise = readFileSync(new URL('./reise.jsx', import.meta.url), 'utf-8')
+    const ueben = readFileSync(new URL('./ueben.jsx', import.meta.url), 'utf-8')
+    const players = readFileSync(new URL('./players.jsx', import.meta.url), 'utf-8')
+    expect(players).toContain("backLabel = 'Zurück zum Pfad →'")
+    expect(reise).toContain('backLabel="Zurück zur Reise →"')
+    expect(reise).toContain('backLabel="Zurück zum Wiedereinstieg →"')
+    expect(ueben).toContain('backLabel="Zurück zum Üben →"')
   })
 })

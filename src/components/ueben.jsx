@@ -16,17 +16,20 @@ export function UebenHead({ title, idx, total, onClose, closeSize }) {
     </div>
   )
 }
-export function UebenEmpty({ onClose, text }) {
+// next (optional): Abschluss-Block statt des einfachen Zurück-/Fertig-Knopfs (Japanisch:
+// <JourneyNext> mit dem nächsten Schritt). Ohne Angabe bleibt die Ausgabe exakt wie bisher
+// – so nutzt der Nepali-Kurs UebenEmpty/UebenDone unverändert.
+export function UebenEmpty({ onClose, text, next }) {
   return (
     <div style={{ padding: 24, textAlign: 'center' }}>
       <div style={{ fontSize: 48, marginBottom: 12 }}>📚</div>
       <h3 style={{ fontSize: 18, marginBottom: 8 }}>Noch zu wenig gelernt</h3>
       <p style={{ color: C.textMuted, marginBottom: 16 }}>{text || 'Lerne zuerst etwas auf der Reise.'}</p>
-      <Btn onClick={onClose}>Zurück</Btn>
+      {next || <Btn onClick={onClose}>Zurück</Btn>}
     </div>
   )
 }
-export function UebenDone({ correct, total, onClose }) {
+export function UebenDone({ correct, total, onClose, next }) {
   return (
     <div style={{ padding: 24, textAlign: 'center' }}>
       <div style={{ fontSize: 48, marginBottom: 12 }}>🎉</div>
@@ -34,7 +37,7 @@ export function UebenDone({ correct, total, onClose }) {
       <p style={{ color: C.textMuted, marginBottom: 16 }}>
         {correct != null ? `${correct} / ${total} richtig · +${correct * XP_PER_CARD} XP` : 'Gut gemacht!'}
       </p>
-      <Btn onClick={onClose}>Fertig</Btn>
+      {next || <Btn onClick={onClose}>Fertig</Btn>}
     </div>
   )
 }

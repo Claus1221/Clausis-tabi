@@ -27,6 +27,7 @@ import { renderToString } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import TabiApp from './TabiApp.jsx'
 import { JA_TABS } from './components/ui.jsx'
+import { navTarget } from './state/NavContext.js'
 
 describe('TabiApp – drei Tabs, Header nur ⚙', () => {
   it('JA_TABS: Reise · Üben · Mein Japanisch', () => {
@@ -51,3 +52,19 @@ describe('TabiApp – drei Tabs, Header nur ⚙', () => {
     expect(src).not.toMatch(/lernen|fortschritt|LernenScreen|FortschrittScreen/)
   })
 })
+
+describe('Navigation aus Abschlüssen (NavCtx, Stufe 5)', () => {
+  it('navTarget: Wiederholen → Üben, Stationen/Festigen/Gespräch/Rückkehr → Reise, Pause → nichts', () => {
+    expect(navTarget({ action: 'review' })).toBe('ueben')
+    for (const action of ['comeback', 'next', 'practice', 'talk']) expect(navTarget({ action })).toBe('reise')
+    expect(navTarget({ action: 'rest' })).toBeNull()
+    expect(navTarget(null)).toBeNull()
+  })
+  it('TabiApp stellt go bereit und reicht die einmalige Aktion an die Reise', () => {
+    const src = readFileSync(new URL('./TabiApp.jsx', import.meta.url), 'utf-8')
+    expect(src).toContain('<NavCtx.Provider value={{ go }}>')
+    expect(src).toMatch(/initialAction=\{reiseAction\} onConsumeInitial=\{\(\) => setReiseAction\(null\)\}/)
+    expect(renderToString(<TabiApp />)).toContain('aria-label="Einstellungen"')
+  })
+})
+

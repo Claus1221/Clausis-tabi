@@ -692,7 +692,9 @@ const HARDER_SCAFFOLD = { voll: 'mittel', mittel: 'frei', frei: 'frei' }
 // Erreichen des Endes gerufen – auch bei alreadyDone, wo onComplete (Abschluss + XP) entfällt.
 // scaffoldOverride (optional): feste Hilfe-Stufe statt der automatischen Wahl – etwa im
 // Wiedereinstieg, wo eine gemeisterte Szene nicht schwerer werden soll (lib/comeback.js).
-export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferSpeak = false, onFinish, scaffoldOverride }) {
+// backLabel (optional): Text des Rücksprung-Knopfs am Ende, passend zum Ort („Zurück zur
+// Reise →“, „Zurück zum Üben →“, „Zurück zum Wiedereinstieg →“); Standard wie bisher.
+export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferSpeak = false, onFinish, scaffoldOverride, backLabel = 'Zurück zum Pfad →' }) {
   const { progress, awardXp, settings } = useContext(ProgressCtx)
   const [turns] = useState(() => {
     if (node.review) {
@@ -792,7 +794,7 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk,
             <Btn onClick={onFreeTalk} variant="secondary" style={{ width: '100%', marginTop: 10 }}>Jetzt frei sprechen →</Btn>
           </>
         )}
-        <Btn onClick={onClose} variant={onFreeTalk ? 'ghost' : 'primary'} style={{ width: '100%', marginTop: onFreeTalk ? 8 : 16 }}>Zurück zum Pfad →</Btn>
+        <Btn onClick={onClose} variant={onFreeTalk ? 'ghost' : 'primary'} style={{ width: '100%', marginTop: onFreeTalk ? 8 : 16 }}>{backLabel}</Btn>
       </div>
     )
   }
