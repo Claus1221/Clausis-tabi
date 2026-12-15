@@ -60,11 +60,13 @@ export function computeAllChapterStars(progress) {
   return out
 }
 
-// ─── Kapitel-Bremse ──────────────────────────────────────────────────────────
+// ─── Schwache Kapitel ────────────────────────────────────────────────────────
 // Erlebte Kapitel, deren Wörter noch nicht „halbwegs sitzen" (unter 2 Sternen),
-// schwächste zuerst. Ab ZWEI solchen Kapiteln startet die Reise kein neues
-// Kapitel, sondern zeigt das Festigen-Sheet – Sterne wachsen nur über fällige
-// Wiederholungen, die Bremse verteilt neue Kapitel also automatisch über Tage.
+// schwächste zuerst. Früher sperrte ab BRAKE_LIMIT solchen Kapiteln eine Kapitel-Bremse
+// das nächste Kapitel; die gibt es nicht mehr. Heute nutzt der Heute-Kopf die Liste
+// (lib/today.js: nextAction): Ist die Tagesportion an neuen Hauptstationen erreicht, der
+// Tagesumfang geschafft und hat ein schwaches Kapitel noch fällige Karten, empfiehlt er
+// „Festigen: <Kapitel>“ – als Empfehlung, nie als Sperre. BRAKE_LIMIT bleibt nur als Wert für bestehende Tests stehen.
 export function weakChapterList(progress) {
   return (progress.completedChapters || [])
     .map(id => CHAPTER_BY_ID[id])

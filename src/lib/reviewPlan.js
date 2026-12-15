@@ -1,4 +1,4 @@
-import { KANA_DATA } from '../data/kana.js'
+import { KANA_DATA, LESSONS } from '../data/kana.js'
 import { WORD_BLOCKS, WORD_BY_KANJI } from '../data/words.js'
 import { CHAPTER_BY_ID, CHAPTER_WORD } from '../data/chapters.js'
 import { PATH } from '../data/path.js'
@@ -46,10 +46,21 @@ export const CLASS_ORDER = ['sentence', 'stageWord', 'word', 'grammar', 'kana']
 const RANK = Object.fromEntries(CLASS_ORDER.map((c, i) => [c, i]))
 
 // Schlüssel der Wörter, die zu einer Station gehören (Wortblock oder Kapitel).
-function nodeWordKeys(node) {
+export function nodeWordKeys(node) {
   if (node.type === 'word') return (WORD_BLOCKS.find(b => b.id === node.id)?.words || []).map(w => w.kanji)
   if (node.type === 'chapter') { const c = CHAPTER_BY_ID[node.id]; return c ? chapterSrsKeys(c) : [] }
   return []
+}
+
+// Karten einer Station, die sich als Karteikarte (srsItemInfo: Schrift vorne, Lesung
+// und Bedeutung hinten) üben lassen: Wörter (Wortblock, Kapitel) und die Zeichen einer
+// Kana-Lektion. Bewusst NICHT in nodeWordKeys – dort würden Kana als Etappen-Wörter
+// vorgezogen. Grammatik (g:<id>) fehlt absichtlich: ihre Karte ist eine Lückensatz-
+// Aufgabe (GrammarDrill), keine Karteikarte. Szenen haben (noch) keine Karten.
+export function nodeCardKeys(node) {
+  if (!node) return []
+  if (node.type === 'kana') return [...(LESSONS.find(l => l.id === node.id)?.kana || [])]
+  return nodeWordKeys(node)
 }
 
 // Index der Welt- bzw. Etappen-Überschrift, zu der Pfad-Position i gehört (-1 = keine).

@@ -1,0 +1,71 @@
+import { describe, it, expect, vi } from 'vitest'
+
+// speech.js greift beim Import auf navigator/window zu – im Node-Testlauf nicht vorhanden.
+vi.mock('../lib/speech.js', () => ({
+  speak: () => {}, speakItem: () => {}, stopSpeaking: () => {}, onSpeechState: () => () => {},
+  itemReading: () => '', speakTokens: () => {}, copyText: async () => {},
+}))
+import { renderToString } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import ReiseScreen, { practiceResult } from './reise.jsx'
+import { ProgressCtx } from '../state/ProgressContext.js'
+import { getSettings } from '../useProgress.js'
+import c20 from '../../test/fixtures/progress-c20.json'
+import beginner from '../../test/fixtures/progress-beginner.json'
+
+// Render-Test des ganzen Reise-Screens über den ProgressCtx-Provider: fängt nicht
+// eingebundene Bezeichner und Fehler im Kopf-/Karten-Aufbau ab (vgl. den Absturz,
+// den dcfeb5a behoben hat). Effekte laufen beim Server-Rendern nicht.
+const noop = async () => {}
+const render = progress => renderToString(
+  <ProgressCtx.Provider value={{
+    progress, settings: getSettings(progress), loading: false,
+    awardXp: noop, completeLesson: noop, completeWordBlock: noop, completeGrammar: noop, completeChapter: noop,
+    completeDialog: noop, completeTalk: noop, reviewCard: noop, scheduleNew: noop, bumpChapterStars: noop,
+    finishComeback: noop, saveQuickTest: noop, markComebackStep: noop,
+  }}>
+    <ReiseScreen onReview={() => {}} onComebackCards={() => {}} />
+  </ProgressCtx.Provider>,
+)
+
+describe('ReiseScreen', () => {
+  it('Stand c20: Heute-Kopf mit Wiederholen (alle Karten fällig) und Weiter als Zweitknopf', () => {
+    const html = render({ ...c20, xpByDate: {} })
+    expect(html).toContain('data-testid="today-bar"')
+    expect(html).toContain('Wiederholen (')
+    expect(html).toContain('Weiter: ')
+    expect(html).toContain('Stationen erledigt')
+    expect(html).toContain('📖 Deine Geschichte')
+    // Alte Kopf-Elemente sind weg
+    expect(html).not.toContain('Tagesziel')
+    expect(html).not.toContain('Deine Reise 旅')
+    expect(html).not.toContain('ERST ÜBEN')
+    expect(html).not.toContain('Erst festigen')
+  })
+  it('nach einer Pause: Willkommens-Karte statt Heute-Kopf, Weiter zurückgenommen darunter', () => {
+    const html = render({ ...beginner, xpByDate: { '2020-01-01': 50 } })
+    expect(html).toContain('Schön, dass du wieder da bist')
+    expect(html).not.toContain('data-testid="today-bar"')
+    expect(html).toContain('Weiter: ')
+    expect(html).not.toContain('Tage diese Woche')
+  })
+  it('alle Hooks stehen vor dem ersten frühen return (Overlays wechseln sonst die Hook-Reihenfolge)', () => {
+    const src = readFileSync(new URL('./reise.jsx', import.meta.url), 'utf-8')
+    const body = src.slice(src.indexOf('export default function ReiseScreen('))
+    const firstReturn = body.search(/\n {2}if \(/) // erstes Overlay-`if` auf oberster Ebene
+    expect(firstReturn).toBeGreaterThan(0)
+    expect(body.slice(0, firstReturn)).toMatch(/useMemo\(/)
+    expect(body.slice(firstReturn)).not.toMatch(/\buse[A-Z]\w*\(/)
+  })
+  it('leerer Lernstand: erste Station als Weiter', () => {
+    const html = render({ ...beginner, completedLessons: [], srs: {}, xpByDate: {} })
+    expect(html).toContain('Weiter: ')
+    expect(html).toContain('START')
+  })
+  it('Abschluss der Karten-Übung behauptet nur, was passiert ist', () => {
+    expect(practiceResult(0, false)).toBe('Nichts war fällig – dein Wiederholungsplan bleibt, wie er ist.')
+    expect(practiceResult(0, true)).toBe('Nichts war fällig – dein Wiederholungsplan bleibt, wie er ist.')
+    expect(practiceResult(1, false)).toBe('1 fällige Karte ist in deinem Wiederholungsplan weitergerückt.')
+    expect(practiceResult(3, true)).toBe('3 fällige Karten sind in deinem Wiederholungsplan weitergerückt. Das zählt für die Sterne dieses Kapitels.')
+  })
+})

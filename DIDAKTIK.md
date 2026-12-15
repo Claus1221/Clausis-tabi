@@ -29,10 +29,13 @@ danach Vokabeln/Grammatik/Kapitel/Dialoge eng verzahnt. Die alten Tabs
   niemanden zurück und sperren nichts. Optionale Stationen blockieren nie.
   Szenen und Talks zählen nicht zum Stand, weil sie auch im Üben-Tab
   (会話の道) abschließbar sind; sonst ließe sich der Pfad dort überspringen.
-- **Kapitel-Bremse** (`lib/chapters.js`): liegen ≥2 erlebte Kapitel unter 2 ⭐,
-  öffnet statt des nächsten Kapitels ein „erst festigen"-Sheet. Da Sterne nur
-  über **fällige** Wiederholungen wachsen, verteilt das neue Kapitel automatisch
-  über Tage (Spacing-Effekt statt Binge-Lernen).
+- **Tagesregel statt Kapitel-Bremse** (`lib/today.js: nextAction`, seit Umbau
+  Stufe 3; Überarbeitung dieses Dokuments in Stufe 13): Der Heute-Kopf der Reise
+  empfiehlt höchstens 1 neue Hauptstation (Kapitel/Szene) pro Tag, danach
+  Wiederholen bzw. Festigen – immer mit „Trotzdem weiter“, nie als Sperre. Bei
+  ≥ 15 Karten heute oder mehr als 2× Tagesumfang fällig steht Wiederholen vorn.
+  So verteilen sich neue Kapitel weiter über Tage (Spacing-Effekt statt
+  Binge-Lernen).
 - **Dialog-Gating** (`lib/dialog.js: dialogGate`): eine Gesprächs-Szene öffnet
   erst, wenn Vokabeln UND Grammatik ihrer Antwortsätze im Pfad gelernt wurden.
   Selbst-nachziehend: was der Pfad (noch) nicht lehrt, sperrt nicht.

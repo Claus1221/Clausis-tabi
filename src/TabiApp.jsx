@@ -25,7 +25,7 @@ export default function TabiApp() {
   const [prevTab, setPrevTab] = useState('reise')   // Rücksprung aus den Einstellungen
   const [uebenMode, setUebenMode] = useState(null)  // gewünschter Übungsmodus beim Tab-Wechsel
   const { user, logout, recheckAccess } = useAuth()
-  const { progress, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset } = useProgress(user?.uid, 'ja', { onDenied: recheckAccess })
+  const { progress, loading, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset } = useProgress(user?.uid, 'ja', { onDenied: recheckAccess })
   const { level } = computeStats(progress)
   const settings = getSettings(progress)
 
@@ -63,7 +63,7 @@ export default function TabiApp() {
   }
 
   return (
-    <ProgressCtx.Provider value={{ progress, settings, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset }}>
+    <ProgressCtx.Provider value={{ progress, settings, loading, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset }}>
     <div className="app-shell" style={{
       maxWidth: 480, margin: '0 auto', height: '100vh',
       display: 'flex', flexDirection: 'column', position: 'relative',
@@ -123,13 +123,18 @@ export default function TabiApp() {
         </div>
       )}
 
-      {/* Scrollable content */}
+      {/* Scrollable content. Lade-Tor wie in NepaliApp: solange der Lernstand noch
+          nicht da ist (`loading` aus useProgress), steht statt des Screens der Platzhalter –
+          kein Screen rechnet mit dem leeren Standard, und das Auto-Scroll der Reise zur
+          nächsten Station läuft erst mit dem echten Lernstand. Kopfzeile und TabBar bleiben. */}
       <div style={{ flex: 1, overflowY: 'auto', paddingBottom: 80 }}>
-        <div key={tab} className="screen-enter">
-          <Suspense fallback={<ScreenFallback />}>
-            {screens[tab]}
-          </Suspense>
-        </div>
+        {loading ? <ScreenFallback /> : (
+          <div key={tab} className="screen-enter">
+            <Suspense fallback={<ScreenFallback />}>
+              {screens[tab]}
+            </Suspense>
+          </div>
+        )}
       </div>
 
       <TabBar active={tab} setActive={setTab} />

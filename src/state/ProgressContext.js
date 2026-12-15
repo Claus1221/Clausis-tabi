@@ -5,7 +5,7 @@ import { SETTINGS_DEFAULTS } from '../useProgress.js'
 export const ProgressCtx = createContext({
   progress: { completedLessons: [], completedWordBlocks: [], completedGrammar: [], completedChapters: [], completedDialogs: [], chapterStars: {}, xpByDate: {}, srs: {}, settings: {} },
   settings: SETTINGS_DEFAULTS,
-  loading: false, // Nepali reicht den Ladezustand aus useProgress durch (Japanisch nicht)
+  loading: false, // Ladezustand aus useProgress (Japanisch und Nepali reichen ihn durch)
   awardXp: async () => {},
   completeLesson: async () => {},
   completeWordBlock: async () => {},
