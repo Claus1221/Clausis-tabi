@@ -2,6 +2,36 @@
 
 > Stand 2026-12-14. Erstellt aus 6 parallelen Code-Analysen, 3 konkurrierenden Konzepten (lerner-zuerst, alltag-zuerst, risiko-zuerst) und 2 Gutachten (Didaktik, Technik). Basis: „risiko-zuerst“, ergänzt um die besten Ideen der anderen.
 
+## Umsetzungsstand (15.12.2026)
+
+**Stufen 0–11 sind fertig und auf `main`. Als Nächstes: Stufe 12, danach 13.**
+
+Achtung: Die Commits zählen anders als die Stufen. „Umbau Teil 10“ ist Stufe 11.
+
+| Stufe | Commit |
+|---|---|
+| 0–2 | 1d74017 (Teil 1), Nachbesserung dcfeb5a |
+| 3 | f58be56 (Teil 2) |
+| 4 | d51ff2a (Teil 3), danach f5dfc7a: Karten kommen gemischt |
+| 5 | ecc37bd (Teil 4) |
+| 6 | 9168974 (Teil 5) |
+| 7 | cbf66fb (Teil 6) |
+| 8 | 2792c13 (Teil 7) |
+| 9 | 554e464 (Teil 8) |
+| 10 | 82baad0 (Teil 9) |
+| 11 | 9b35a1d (Teil 10) |
+
+Abweichungen vom Konzept (Details in ARCHITECTURE.md und DIDAKTIK.md):
+- Fuji ist ein Ausflug in Etappe 7 (so entschieden, siehe Offene Fragen).
+- `phrases.js` bleibt vorerst neben `sentences.js` bestehen.
+- k1 hat keine Wortliste und behält das Zeichen-Quiz.
+- Die Kartenspur bleibt die Standardansicht, die Übersicht liegt hinter „🗺 Übersicht“. `StageTrail` gibt es nicht.
+- Der Etappen-Check ist freiwillig und blockiert nie. Vor Stufe 11 geschaffte Etappen gelten als gestempelt.
+
+Für Stufe 12 wichtig:
+- Neue japanische Texte brauchen Studio-Aufnahmen: `npm run audio` mit `GOOGLE_TTS_API_KEY` in `.env.local` (nicht im Repo). Der Pre-Commit-Hook prüft das, nach einem frischen Klon einmal `git config core.hooksPath .githooks` ausführen. Azure gilt nur für Nepali.
+- d10 und d11 gehören in Etappe 8, d12 in Etappe 9.
+
 ## Leitidee
 
 Basis ist das Konzept „risiko-zuerst“. Es wird um das inhaltliche Zielbild aus „alltag-zuerst“ ergänzt und um die Tageslogik aus „lerner-zuerst“.
