@@ -10,6 +10,7 @@ import { completedKanaList } from './kanaStats.js'
 import { WORD_BLOCKS } from '../data/words.js'
 import { CHAPTER_BY_ID } from '../data/chapters.js'
 import { PATH } from '../data/path.js'
+import { sentencesForStation, sentenceKey } from './sentences.js'
 import c20 from '../../test/fixtures/progress-c20.json'
 
 // Fester Zeitpunkt (lokale Zeit) – keine echte Uhr.
@@ -331,9 +332,14 @@ describe('stationCardSummary', () => {
     expect(s.keys).toEqual(completedKanaList(['h1']))
     expect(s).toMatchObject({ total: 5, firm: 0, due: 0 })
   })
-  it('Grammatik und Szenen: keine Karteikarten', () => {
+  it('Grammatik: keine Karteikarten', () => {
     expect(stationCardSummary({ type: 'grammar', id: 'g2' }, {}, { now: NOW }).total).toBe(0)
-    expect(stationCardSummary({ type: 'dialog', id: 'd1' }, {}, { now: NOW }).total).toBe(0)
+  })
+  it('Szenen: ihre Satzkarten (s:<id>); ohne Plan-Eintrag nicht fällig', () => {
+    const keys = sentencesForStation('d4').map(s => sentenceKey(s.id))
+    const s = stationCardSummary({ type: 'dialog', id: 'd4' }, { srs: { [keys[0]]: card(PAST) } }, { now: NOW })
+    expect(s.keys).toEqual(keys)
+    expect(s).toMatchObject({ total: keys.length, firm: 0, due: 1 })
   })
 })
 

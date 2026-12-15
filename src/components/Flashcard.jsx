@@ -4,6 +4,8 @@ import { speakItem } from '../lib/speech.js'
 import { srsItemInfo, SRS_RATINGS, askableInGerman } from '../lib/srs.js'
 import { Card, Btn } from './ui.jsx'
 import { CardNote, KanjiOrigin } from './japanese.jsx'
+import { SentenceCard } from './SentenceCard.jsx'
+import { isSentenceKey } from '../lib/sentences.js'
 
 // ─── Die eine Karteikarte ────────────────────────────────────────────────────
 // Darstellung, Aufdecken und Selbstbewertung einer SRS-Karte – für die Wiederholung
@@ -20,11 +22,14 @@ import { CardNote, KanjiOrigin } from './japanese.jsx'
 // Karten ohne deutsche Bedeutung (Kana) oder mit japanischer Schrift in der Bedeutung
 // fallen immer auf 'jp-de' zurück (lib/srs.js: askableInGerman).
 // badge (optional): kleiner Hinweis oben links (z. B. „🔁 nochmal“).
+// Satzkarten (s:<id>) sind keine Karteikarten zum Aufdecken: Sie laufen als kleine Aufgabe
+// (Hören/Bauen/Sprechen) über components/SentenceCard.jsx – mit demselben onRate.
 
 // Schriftgröße nach Länge: einzelnes Zeichen groß, Wörter mittel, Wendungen kleiner.
 export const scriptSize = item => (item.length > 6 ? 30 : item.length > 1 ? 52 : 80)
 
 export function Flashcard({ itemKey, direction = 'jp-de', flipped, onFlip, onRate, extraPhrases, badge }) {
+  if (isSentenceKey(itemKey)) return <SentenceCard sentenceKey={itemKey} onRate={onRate} badge={badge} />
   const info = srsItemInfo(itemKey, extraPhrases)
   const deFirst = direction === 'de-jp' && askableInGerman(info)
   const showSound = !deFirst || flipped

@@ -4,15 +4,24 @@ import { ProgressCtx } from '../state/ProgressContext.js'
 import { shuffled } from '../lib/srs.js'
 import { speak, itemReading } from '../lib/speech.js'
 import { XP_PER_CARD } from '../lib/xp.js'
+import { distractorTiles } from '../lib/buildTiles.js'
 import { Btn } from './ui.jsx'
 
 // Satz-Bau-Aufgabe: Kacheln in die richtige Reihenfolge tippen. Geteilt von
 // Üben (SentenceQuiz/MixStep) und der Reise (Kapitel-Schritt).
 // `typed`: Produktions-Modus – der Satz wird selbst über die (japanische) Tastatur
 // eingegeben statt aus Bausteinen gebaut. Wird ab Kenntnisstufe „Gefestigt" aktiv.
-export function BuildStep({ step, onSolved, typed = false }) {
+// `distractors`: 1–2 falsche Zusatz-Kacheln (falsche Partikel/Verbform, lib/buildTiles.js)
+// werden zur Laufzeit dazugemischt – die Daten bleiben, die Lösung auch; die Ablenker
+// bleiben beim richtigen Bauen einfach liegen (der Hinweis im leeren Feld sagt das dann).
+// Standard: an (alle Satzbau-Schritte).
+// `xp`: false, wenn der Aufrufer die XP selbst vergibt (Satzkarten in der Wiederholung).
+// `step.say` (optional): der vertonte Satz für 🔊 (sonst die Kachel-Lesungen zusammen).
+// `showFeedback`: false, wenn der Aufrufer die Auflösung selbst zeigt (Satzkarten).
+export function BuildStep({ step, onSolved, typed = false, distractors = true, xp = true, showFeedback = true }) {
   const { awardXp } = useContext(ProgressCtx)
-  const [pool, setPool] = useState(() => shuffled(step.tiles.map((t, i) => ({ t, id: i }))))
+  const [extra] = useState(() => (distractors ? distractorTiles(step.answer) : []))
+  const [pool, setPool] = useState(() => shuffled([...step.tiles, ...extra].map((t, i) => ({ t, id: i }))))
   const [line, setLine] = useState([])
   const [result, setResult] = useState(null)
   const [val, setVal] = useState('')
@@ -25,8 +34,9 @@ export function BuildStep({ step, onSolved, typed = false }) {
   const sayTile = (t) => speak(t === 'は' ? 'わ' : t === 'へ' ? 'え' : itemReading(t))
   const add = (tile) => { if (result != null) return; sayTile(tile.t); setPool(p => p.filter(x => x.id !== tile.id)); setLine(l => [...l, tile]) }
   const back = (tile) => { if (result != null) return; setLine(l => l.filter(x => x.id !== tile.id)); setPool(p => [...p, tile]) }
-  const check = () => { const ok = line.map(x => x.t).join('') === target; setResult(ok); if (ok) awardXp(XP_PER_CARD); onSolved(ok) }
-  const checkTyped = () => { if (!val.trim()) return; const ok = norm(val) === norm(target); setResult(ok); if (ok) awardXp(XP_PER_CARD); onSolved(ok) }
+  const check = () => { const ok = line.map(x => x.t).join('') === target; setResult(ok); if (ok && xp) awardXp(XP_PER_CARD); onSolved(ok) }
+  const checkTyped = () => { if (!val.trim()) return; const ok = norm(val) === norm(target); setResult(ok); if (ok && xp) awardXp(XP_PER_CARD); onSolved(ok) }
+  const ready = line.length >= step.answer.length
 
   const tileStyle = (filled) => ({
     padding: '8px 12px', borderRadius: 8, border: `2px solid ${filled ? C.indigo : C.washiDark}`,
@@ -40,7 +50,7 @@ export function BuildStep({ step, onSolved, typed = false }) {
       {result ? '✓ Richtig!' : '✗ Nicht ganz'}
       <span style={{ display: 'block', fontWeight: 400, fontSize: 14, color: C.sumi, marginTop: 4, fontFamily: JP }}>
         {target}
-        <button onClick={() => speak(step.answer.map(itemReading).join(''))} style={{ background: 'none', border: 'none', fontSize: 15, cursor: 'pointer', marginLeft: 6 }}>🔊</button>
+        <button onClick={() => speak(step.say || step.answer.map(itemReading).join(''))} style={{ background: 'none', border: 'none', fontSize: 15, cursor: 'pointer', marginLeft: 6 }}>🔊</button>
       </span>
       <span style={{ display: 'block', fontWeight: 400, fontSize: 13, color: C.textMuted }}>„{step.tr}"</span>
     </div>
@@ -68,17 +78,17 @@ export function BuildStep({ step, onSolved, typed = false }) {
     <div style={{ textAlign: 'center' }}>
       <p style={{ fontWeight: 500, marginBottom: 14 }}>{step.prompt}</p>
       <div style={{ minHeight: 52, border: `2px dashed ${C.washiDark}`, borderRadius: 10, padding: 8, marginBottom: 14, display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', alignItems: 'center' }}>
-        {line.length === 0 && <span style={{ color: C.textMuted, fontSize: 13 }}>Tippe die Wörter der Reihe nach an</span>}
+        {line.length === 0 && <span style={{ color: C.textMuted, fontSize: 13 }}>Tippe die Wörter der Reihe nach an{extra.length > 0 && ' – nicht alle Kacheln gehören in den Satz'}</span>}
         {line.map(tile => <button key={tile.id} onClick={() => back(tile)} style={tileStyle(true)}>{tile.t}</button>)}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginBottom: 14 }}>
         {pool.map(tile => <button key={tile.id} onClick={() => add(tile)} style={tileStyle(false)}>{tile.t}</button>)}
       </div>
       {result == null ? (
-        <Btn onClick={check} variant={line.length === step.tiles.length ? 'primary' : 'ghost'} style={{ width: '100%', opacity: line.length === step.tiles.length ? 1 : 0.5 }}>
+        <Btn onClick={check} variant={ready ? 'primary' : 'ghost'} style={{ width: '100%', opacity: ready ? 1 : 0.5 }}>
           Prüfen
         </Btn>
-      ) : feedback}
+      ) : showFeedback && feedback}
     </div>
   )
 }

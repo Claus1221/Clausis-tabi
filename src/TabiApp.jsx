@@ -8,6 +8,7 @@ import { TabBar } from './components/ui.jsx'
 import { completedKanaList } from './lib/kanaStats.js'
 import { learnedWordKanji } from './data/words.js'
 import { comebackState } from './lib/comeback.js'
+import { sentencesToSchedule } from './lib/sentences.js'
 
 // Die drei Tab-Screens und die Einstellungen werden lazy geladen → jeder ist ein
 // eigener Code-Chunk (kleinerer Erst-Download, schnellerer Start). Aufbau-Doku:
@@ -39,6 +40,17 @@ export default function TabiApp() {
     ]
     scheduleNew(learned)
   }, [progress.completedLessons, progress.completedWordBlocks, progress.srs])
+
+  // Satzkarten (s:<id>, lib/sentences.js) der erledigten Szenen und Kapitel einplanen –
+  // in einem EIGENEN scheduleNew-Aufruf, damit sie ihre eigene Staffel bekommen (8 pro
+  // Tag ab morgen, useProgress: scheduleNew). Wer schon viele Stationen erledigt hat,
+  // bekommt so keinen Fällig-Berg. Geschrieben wird nur, wenn es wirklich ungeplante
+  // Schlüssel gibt; danach ändert sich progress.srs, der Effekt läuft noch einmal und
+  // findet nichts mehr (keine Schreib-Schleife).
+  useEffect(() => {
+    const fresh = sentencesToSchedule(progress)
+    if (fresh.length) scheduleNew(fresh)
+  }, [progress.completedDialogs, progress.completedChapters, progress.extraPhrases, progress.srs])
 
   // Rückkehr nach ≥ 4 Tagen Pause erkennen und den Tag merken (lib/comeback.js).
   // startComeback schreibt erst, wenn ein echter Snapshot da ist, und nur einmal am Tag.

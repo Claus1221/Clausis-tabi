@@ -166,19 +166,22 @@ function MyNotes({ srs, extra }) {
       {list.map(([key, e]) => {
         const info = srsItemInfo(key, extra)
         const grammar = isGrammarKey(key)
+        // Satzkarten (s:<id>): den Satz zeigen und vorlesen, nicht den Schlüssel.
+        const sentence = info.isSentence ? info.sentence : null
+        const shown = sentence ? sentence.jp : info.isSentence ? '文' : key
         return (
           <Card key={key} style={{ marginBottom: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
               <div style={{ flex: 1 }}>
                 <div style={{ fontFamily: JP, fontSize: 17, marginBottom: 2 }}>
-                  {grammar ? `${info.reading || '文'} ${info.sub || ''}` : key}
-                  {!grammar && info.reading && info.reading !== key && <span style={{ fontSize: 12, color: C.textMuted }}> · {info.reading}</span>}
+                  {grammar ? `${info.reading || '文'} ${info.sub || ''}` : shown}
+                  {!grammar && info.reading && info.reading !== shown && <span style={{ fontSize: 12, color: C.textMuted }}> · {info.reading}</span>}
                 </div>
                 {!grammar && info.sub && <div style={{ fontSize: 12, color: C.textMuted }}>{info.sub}</div>}
                 <div style={{ fontSize: 13, color: C.sumi, marginTop: 4, whiteSpace: 'pre-wrap' }}>💡 {e.note}</div>
               </div>
-              {!grammar && (
-                <button onClick={() => speakItem(key)} aria-label="Anhören" style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>🔊</button>
+              {!grammar && (!info.isSentence || sentence) && (
+                <button onClick={() => (sentence ? speak(sentence.say) : speakItem(key))} aria-label="Anhören" style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>🔊</button>
               )}
             </div>
           </Card>

@@ -4,6 +4,7 @@ import { WORD_BY_KANJI } from '../data/words.js'
 import { CHAPTER_WORD } from '../data/chapters.js'
 import { SRS_STAGE_BOUNDS } from '../useProgress.js'
 import { isGrammarKey, topicForKey } from './grammarSrs.js'
+import { isSentenceKey, sentenceInfo } from './sentences.js'
 
 // Anzeige-Infos für eine SRS-Karte (Kana, Wort-Kanji, eine aus einem freien
 // Gespräch übernommene Wendung oder ein Grammatik-Thema). `extra` ist
@@ -16,6 +17,15 @@ export function srsItemInfo(key, extra) {
   if (isGrammarKey(key)) {
     const topic = topicForKey(key)
     return { reading: topic?.glyph, sub: topic?.title, isWord: false, isGrammar: true, topic }
+  }
+  // Satzkarten (s:<id>, lib/sentences.js): keine Karteikarte mit Schrift vorne, sondern
+  // eine Aufgabe in drei Formaten (components/SentenceCard.jsx). `sentence` = Anzeige-Infos;
+  // fehlt der Satz (unbekannte ID), bleibt alles leer statt „undefined“.
+  if (isSentenceKey(key)) {
+    const s = sentenceInfo(key)
+    return s
+      ? { reading: s.kana, sub: s.de, isWord: false, isSentence: true, de: s.de, sentence: s }
+      : { reading: '', sub: '', isWord: false, isSentence: true, sentence: null }
   }
   const w = WORD_BY_KANJI[key]
   if (w) return { reading: w.kana, sub: `${w.romaji} · ${w.de}`, isWord: true, de: w.de }

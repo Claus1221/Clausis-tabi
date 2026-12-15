@@ -4,6 +4,7 @@ import { StationSheet } from './StationSheet.jsx'
 import { CHAPTER_BY_ID } from '../../data/chapters.js'
 import { WORD_BLOCKS } from '../../data/words.js'
 import { chapterSrsKeys } from '../../lib/chapters.js'
+import { sentencesForStation } from '../../lib/sentences.js'
 
 // Render-Tests für das Sheet erledigter Stationen (Kapitel und andere Stationen).
 const NOW = new Date(2026, 11, 14, 10, 0)
@@ -50,13 +51,22 @@ describe('StationSheet – andere Stationen', () => {
     expect(html).toContain('5 Karten · 0 gefestigt · nichts fällig')
     expect(html).toContain('Kurz üben')
   })
-  it('Grammatik und Szene: ohne Karteikarten kein Kurz üben, Nochmal erleben bleibt', () => {
-    for (const node of [{ type: 'grammar', id: 'g2' }, { type: 'dialog', id: 'd1' }]) {
-      const html = render(node, { completedGrammar: ['g2'], completedDialogs: ['d1'] })
-      expect(html).toContain('erledigt ✓')
-      expect(html).not.toContain('Kurz üben')
-      expect(html).toContain('Nochmal erleben')
-    }
+  it('Grammatik: ohne Karteikarten kein Kurz üben, Nochmal erleben bleibt', () => {
+    const html = render({ type: 'grammar', id: 'g2' }, { completedGrammar: ['g2'] })
+    expect(html).toContain('erledigt ✓')
+    expect(html).not.toContain('Kurz üben')
+    expect(html).toContain('Nochmal erleben')
+  })
+  // Stufe 7: Szenen haben Satzkarten (s:<id>) – Stand und „Kurz üben“ wie andere Stationen.
+  it('Szene: ihre Satzkarten mit Stand, Kurz üben und Nochmal erleben', () => {
+    const n = sentencesForStation('d1').length
+    const html = render({ type: 'dialog', id: 'd1' }, { completedDialogs: ['d1'] })
+    expect(n).toBeGreaterThan(0)
+    expect(html).toContain('erledigt ✓')
+    expect(html).toContain(`${n} Karten · 0 gefestigt · nichts fällig`)
+    expect(html).toContain('Kurz üben')
+    expect(html).toContain('Nochmal erleben')
+    expect(html).not.toContain('undefined')
   })
 })
 

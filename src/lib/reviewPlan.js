@@ -5,6 +5,7 @@ import { PATH } from '../data/path.js'
 import { localDate, localDateTime } from '../useProgress.js'
 import { learnedItems } from './learned.js'
 import { isGrammarKey } from './grammarSrs.js'
+import { isSentenceKey, sentenceOfKey, sentencesForStation, sentenceKey } from './sentences.js'
 import { srsStageIndex } from './srs.js'
 import { chapterSrsKeys } from './chapters.js'
 import { furthestDoneIndex, nextOpenIndex, isNodeDone } from './path.js'
@@ -57,10 +58,15 @@ export function nodeWordKeys(node) {
 // und Bedeutung hinten) üben lassen: Wörter (Wortblock, Kapitel) und die Zeichen einer
 // Kana-Lektion. Bewusst NICHT in nodeWordKeys – dort würden Kana als Etappen-Wörter
 // vorgezogen. Grammatik (g:<id>) fehlt absichtlich: ihre Karte ist eine Lückensatz-
-// Aufgabe (GrammarDrill), keine Karteikarte. Szenen haben (noch) keine Karten.
+// Aufgabe (GrammarDrill), keine Karteikarte. Szenen und Kapitel: ihre Satzkarten (s:<id>,
+// lib/sentences.js) – die übt „Kurz üben“ im Satzmodus (components/SentenceCard.jsx über
+// Flashcard). Kapitel: erst die Wörter, dann die Sätze.
+const stationSentenceKeys = id => sentencesForStation(id).map(s => sentenceKey(s.id))
 export function nodeCardKeys(node) {
   if (!node) return []
   if (node.type === 'kana') return [...(LESSONS.find(l => l.id === node.id)?.kana || [])]
+  if (node.type === 'dialog') return stationSentenceKeys(node.id)
+  if (node.type === 'chapter') return [...nodeWordKeys(node), ...stationSentenceKeys(node.id)]
   return nodeWordKeys(node)
 }
 
@@ -229,10 +235,12 @@ function buildBlockIndex() {
   for (const c of Object.values(CHAPTER_BY_ID)) for (const k of chapterSrsKeys(c)) if (!WORD_BY_KANJI[k]) m.set(k, `chapter:${c.id}`)
   return m
 }
-// Lernblock einer Karte: Wortblock, Kapitel, Kana-Lektion oder „Grammatik“. Unbekannte
-// Schlüssel (z. B. Wendungen aus Gesprächen) bilden je eine eigene Gruppe.
+// Lernblock einer Karte: Wortblock, Kapitel, Kana-Lektion, „Grammatik“ oder – bei
+// Satzkarten – die Station, die sie freischaltet. Unbekannte Schlüssel (z. B. Wendungen
+// aus Gesprächen) bilden je eine eigene Gruppe.
 export function cardBlock(key) {
   if (isGrammarKey(key)) return 'grammar'
+  if (isSentenceKey(key)) { const s = sentenceOfKey(key); return s?.station ? `station:${s.station}` : `key:${key}` }
   if (!blockOfKey) blockOfKey = buildBlockIndex()
   return blockOfKey.get(key) || `key:${key}`
 }

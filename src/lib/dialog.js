@@ -155,7 +155,7 @@ const sceneTurns = scene => scene?.turns || (scene?.from || []).flatMap(id => DI
 const FILLER = new Set(['vielen', 'sehr', 'hier'])
 const normDe = de => (de || '').toLowerCase().replace(/[^a-zäöüß ]+/g, ' ')
   .split(/\s+/).filter(w => w && !FILLER.has(w)).join(' ')
-function sameMeaning(a, b) {
+export function sameMeaning(a, b) {
   const x = normDe(a), y = normDe(b)
   return x === y || (!!x && !!y && (x.includes(y) || y.includes(x)))
 }

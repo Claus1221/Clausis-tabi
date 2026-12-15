@@ -250,6 +250,21 @@ export function staggerPatch(srs, keys, today = localDate()) {
   return patch
 }
 
+// Neue Karten einplanen (Kern von useProgress: scheduleNew, rein und testbar): nur noch
+// ungeplante Keys – kein Eintrag ODER nur eine Notiz ohne Fälligkeit (z. B. wenn vor dem
+// ersten Review schon eine Merkhilfe gespeichert wurde) –, gestaffelt NEW_PER_DAY pro Tag
+// ab morgen, in der Reihenfolge von `keys`. → Patch für srs (leer = nichts zu tun).
+export const NEW_PER_DAY = 8
+export function scheduleNewPatch(srs, keys) {
+  const cur = srs || {}
+  const fresh = (keys || []).filter(k => !cur[k] || cur[k].due == null)
+  const updates = {}
+  fresh.forEach((k, i) => {
+    updates[k] = { ease: 2.5, interval: 0, reps: 0, due: addDays(1 + Math.floor(i / NEW_PER_DAY)) }
+  })
+  return updates
+}
+
 // Hat Firestore den Zugriff verweigert? Das passiert, wenn der Admin jemanden
 // sperrt, während die App offen ist (Regeln prüfen die Freigabeliste).
 export function isDeniedError(err) {
@@ -434,15 +449,8 @@ export function useProgress(uid, lang = 'ja', opts = {}) {
   const scheduleNew = async (keys) => {
     const L = latest.current
     if (!L.canCompute || !L.uid || !db || !keys || !keys.length) return
-    const srs = L.progress.srs || {}
-    // Noch ungeplante Keys: kein Eintrag ODER nur eine Notiz ohne Fälligkeit
-    // (z. B. wenn vor dem ersten Review schon eine Merkhilfe gespeichert wurde).
-    const fresh = keys.filter(k => !srs[k] || srs[k].due == null)
-    if (!fresh.length) return
-    const updates = {}
-    fresh.forEach((k, i) => {
-      updates[k] = { ease: 2.5, interval: 0, reps: 0, due: addDays(1 + Math.floor(i / 8)) }
-    })
+    const updates = scheduleNewPatch(L.progress.srs || {}, keys)
+    if (!Object.keys(updates).length) return
     await safeWrite({ srs: updates }, { merge: true })
   }
 

@@ -58,8 +58,24 @@ danach Vokabeln/Grammatik/Kapitel/Dialoge eng verzahnt. Die alten Tabs
   EINMALIGES Ereignis – Thema lesen, zwei Übungen, abgehakt, nie wieder gesehen;
   kein Wunder, dass sie im Gespräch nicht abrufbar war. Die Karte zieht bei jeder
   Wiederholung eine ANDERE Übung aus dem Thema, damit die Regel geübt wird und
-  nicht eine bestimmte Frage. Nur die festen Reise-Floskeln bleiben außen vor.
-  Eine Quelle für alle Stapel und Zähler: `lib/learned.js: learnedItems`.
+  nicht eine bestimmte Frage. Eine Quelle für alle Stapel und Zähler:
+  `lib/learned.js: learnedItems`.
+- **Satzkarten als Kern** (Stufe 7, `data/sentences.js`): 116 Kernsätze – die
+  Antworten der Szenen, ausgewählte Satzbau- und Gesprächs-Sätze der Kapitel und die
+  vollständigen Reise-Floskeln – werden mit dem Abschluss ihrer Station zu SRS-Karten
+  `s:<id>`. Gelernt wird ein Satz in drei Formaten reihum (nach Zahl der
+  Wiederholungen): **Hören** (Satz anhören → deutsche Bedeutung aus vier wählen; keine
+  Fast-Synonyme als Ablenker), **Bauen** (Deutsch → Satz aus Kacheln, mit 1–2 falschen
+  Kacheln) und **Sprechen** (Deutsch → per Mikrofon sagen, jederzeit „Stattdessen
+  bauen“; ohne Spracherkennung automatisch Bauen). So wandert ein Satz vom Verstehen
+  über das Zusammensetzen zum freien Abruf. Nach „Nochmal“ beginnt er wieder mit Hören;
+  wo Bauen nichts abfragt (≤ 3 Kacheln ohne Ablenker, z. B. ホテル|まで|おねがいします),
+  kommt stattdessen Sprechen bzw. Hören. Beim Sprechen zählt auch ein gleichbedeutender
+  anderer Kernsatz (これは いくらですか für „Was kostet das?“). Danach die Rückseite (Satz, Lesung,
+  Bedeutung, Merkhilfe); gewusst → Schwer/Gut/Leicht, nicht gewusst → Nochmal.
+  Eingeplant wird mit eigener Staffel (8 pro Tag ab morgen) – auch wer schon viele
+  Stationen erledigt hat, bekommt keinen Fällig-Berg. Steht derselbe Satz schon als
+  übernommene Gesprächs-Wendung im Plan, gibt es ihn nicht doppelt.
 
 ### Abruf statt Wiedererkennen, L1 verblasst
 - Übungen fragen **ohne deutsche Krücke** ab: NPC spricht Japanisch,
@@ -71,6 +87,17 @@ danach Vokabeln/Grammatik/Kapitel/Dialoge eng verzahnt. Die alten Tabs
 - **Hören zuerst:** NPC-Zeilen und neue Wörter werden automatisch vorgelesen.
 - **Tipp-Modus:** Satzbau wechselt von Kacheln zu freier Tastatur-Eingabe,
   sobald die Vokabeln des Satzes „Gefestigt" sind (`shouldTypeSentence`).
+- **Ablenker beim Satzbau** (`lib/buildTiles.js`): Jeder Satzbau – Kapitel, Üben,
+  Kurz-Test, Satzkarten – bekommt 0–2 plausible, aber falsche Kacheln, wo ein sicher
+  falscher Kandidat existiert (rund drei Viertel der Sätze; Bitten mit ください/おねがいします,
+  〜ませんか und Zwei-Kachel-Sätze meist nicht). Liegen Ablenker da, sagt das leere Feld
+  „nicht alle Kacheln gehören in den Satz“. Ablenker sind falsche Partikeln
+  (を statt に) oder falsche Verbformen (ません/ました statt ます, でした statt です). Vorher
+  lagen genau die Kacheln der Lösung da, und es ging nur um die Reihenfolge. Konservativ:
+  Ein Ablenker darf nie eine ANDERE richtige Lösung ergeben – deshalb kein は↔が, kein
+  に↔へ, kein を→に bei 撮る (写真に撮る), keine Verneinung vor か (〜ませんか ist eine
+  höfliche Frage), feste Wendungen auch in Kanji (お願いします) unangetastet und im
+  Zweifel lieber kein Ablenker.
 
 ### Die Gesprächs-Treppe (vom Skript zum freien Sprechen)
 Jede Reise-Situation (Taxi, Check-in, Restaurant …) wird in Stufen gelernt. Die
@@ -231,6 +258,7 @@ gesprochen ist gesprochen, sonst lohnt sich das Wagnis nicht.
 
 | Kontext | Typen |
 |---|---|
+| Wiederholung (Satzkarte) | Hören → Bedeutung wählen · Deutsch → Satz bauen (mit Ablenkern) · Deutsch → sprechen (Fallback Bauen) |
 | Üben-Tab | **Wiederholen** (die eine Wiederholung, s. u.) · **Situationen** (Szene spielen, Frei sprechen, Grammatik sprechen) · **Werkzeuge**, eingeklappt: Satzbau, Schrift auffrischen (Erkennen Zeichen→Lesung, Hören Audio→Zeichen, Tippen Romaji), freies Training (Gemischt üben, Fleiß-Übung) |
 | Kapitel (Reise) | story, intro, pic, pic_choice, audio, sign, dialog, gap, tf, build, trace |
 | Kana-Lektion | Merkhilfe → Strichfolge-Animation → Nachzeichnen → Quiz |
@@ -292,5 +320,7 @@ Zutun verschoben.
 
 - `GRAMMAR_ORDER` (Bibliothek-Sortierung) und die reale Pfad-Reihenfolge
   divergieren bei g23 (Zähleinheiten) — s. TODO.md.
-- Phrasen (50 Überlebensphrasen) sind reine Bibliothek: bewusst ohne SRS/Pfad,
-  inhaltlich aber teils redundant zu Dialog-Lexikon und Kapiteln.
+- Phrasen (50 Überlebensphrasen): Die vollständigen Sätze darunter sind seit Stufe 7
+  Satzkarten (einer thematisch passenden Szene zugeordnet); Ein-Wort-Floskeln und
+  Platzhalter-Sätze (○○, „みぎ / ひだり“) bleiben reine Bibliothek. `phrases.js` geht
+  erst später in `sentences.js` auf (Audio-Skript und Nachschlagen lesen sie noch).

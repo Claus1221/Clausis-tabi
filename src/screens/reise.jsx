@@ -14,7 +14,8 @@ import { speak } from '../lib/speech.js'
 import { hasApiKey } from '../lib/claude.js'
 import { srsItemInfo, cardDirection, shuffled, feedbackColor } from '../lib/srs.js'
 import { chapterSrsKeys, newChapterWords, chapterStarsShown, computeAllChapterStars, shouldTypeSentence, chapterFlowStart, chapterFlowStep, chapterFlowAnswer, chapterFlowAdvance, chapterFlowIsLast } from '../lib/chapters.js'
-import { comebackOpenDeck, backlogKeys, strongWorldDueKeys } from '../lib/reviewPlan.js'
+import { comebackOpenDeck, backlogKeys, strongWorldDueKeys, nodeCardKeys } from '../lib/reviewPlan.js'
+import { isSentenceKey } from '../lib/sentences.js'
 import { comebackState, comebackSteps, nextComebackStep, recapBeats, lastMasteredScene, buildQuickTest, scoreQuickTest, etappeStatusPatch, refreshWorlds, quickTestDone, comebackMemoSteps, comebackSceneScaffold } from '../lib/comeback.js'
 import { nextAction, stationCardSummary } from '../lib/today.js'
 import { talkForScene, talkGate } from '../lib/talk.js'
@@ -326,7 +327,13 @@ export function practiceResult(moved, isChapter) {
 
 function CardPractice({ keys: cardKeys, title, chapter = null, onClose }) {
   const { progress, awardXp, scheduleNew } = useContext(ProgressCtx)
-  const keys = useMemo(() => (chapter ? chapterSrsKeys(chapter) : (cardKeys || [])), [chapter, cardKeys])
+  // Kapitel: die Vokabeln und dazu die Satzkarten des Kapitels, die schon im Plan stehen
+  // (eingeplant werden Satzkarten nur gestaffelt über TabiApp.jsx, nie hier).
+  const keys = useMemo(() => {
+    if (!chapter) return cardKeys || []
+    const srs = progress.srs || {}
+    return [...chapterSrsKeys(chapter), ...nodeCardKeys({ type: 'chapter', id: chapter.id }).filter(k => isSentenceKey(k) && srs[k]?.due != null)]
+  }, [chapter, cardKeys]) // eslint-disable-line
   const deck = useMemo(() => shuffled(keys), [keys])
   const [idx, setIdx] = useState(0)
   const [flipped, setFlipped] = useState(false)
@@ -347,7 +354,7 @@ function CardPractice({ keys: cardKeys, title, chapter = null, onClose }) {
   const newWords = useMemo(() => new Set(chapter ? newChapterWords(chapter, progress) : []), []) // eslint-disable-line
 
   // Kapitel-Vokabeln als SRS-Karten anlegen (falls noch nicht geplant).
-  useEffect(() => { if (chapter && keys.length) scheduleNew(keys) }, []) // eslint-disable-line
+  useEffect(() => { if (chapter) { const words = chapterSrsKeys(chapter); if (words.length) scheduleNew(words) } }, []) // eslint-disable-line
 
   const finished = idx >= deck.length
   const item = deck[idx]
@@ -393,7 +400,7 @@ function CardPractice({ keys: cardKeys, title, chapter = null, onClose }) {
           </>
         ) : (
           <>
-            <p style={{ textAlign: 'center', color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Karte {idx + 1} / {deck.length} · Wie gut kennst du {info.isWord ? 'dieses Wort' : 'dieses Zeichen'}?</p>
+            <p style={{ textAlign: 'center', color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Karte {idx + 1} / {deck.length} · Wie gut kennst du {info.isSentence ? 'diesen Satz' : info.isWord ? 'dieses Wort' : 'dieses Zeichen'}?</p>
             <Flashcard key={idx} itemKey={item} direction={cardDirection(item, (progress.srs || {})[item], { extraPhrases: progress.extraPhrases })}
               extraPhrases={progress.extraPhrases} flipped={flipped} onFlip={() => setFlipped(true)} onRate={rate} />
           </>

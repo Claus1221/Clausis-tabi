@@ -57,6 +57,12 @@ const KANJI_KANA = {
   '東京': 'とうきょう', '片道': 'かたみち', '往復': 'おうふく',
   '二千円': 'にせんえん', '千円': 'せんえん', '幾ら': 'いくら',
   '駅': 'えき', '道': 'みち', '水': 'みず', '右': 'みぎ', '左': 'ひだり',
+  // Reise-Sätze in Kana (data/phrases.js → Satzkarten „Sprechen“, lib/sentences.js)
+  '一度': 'いちど', '英語': 'えいご', '日本語': 'にほんご', '話せ': 'はなせ', '呼んで': 'よんで',
+  '止めて': 'とめて', '停めて': 'とめて', '空港': 'くうこう', 'お勧め': 'おすすめ', '何ですか': 'なんですか',
+  '何番線': 'なんばんせん', '肉': 'にく', '近い': 'ちかい', '地図': 'ちず', '切符': 'きっぷ',
+  '払え': 'はらえ', '見て': 'みて', '袋': 'ふくろ', '病院': 'びょういん', '警察': 'けいさつ',
+  '気分': 'きぶん', '悪い': 'わるい', '少し': 'すこし',
 }
 const KANJI_KEYS = Object.keys(KANJI_KANA).sort((a, b) => b.length - a.length)
 
@@ -70,7 +76,7 @@ export function normalizeJa(s) {
 
 // Bigramm-Dice-Ähnlichkeit (0–1). Für kurze japanische Sätze robust genug und
 // ohne Wörterbuch: geteilte Zeichenpaare zählen, egal wo sie stehen.
-function similarity(a, b) {
+export function similarity(a, b) {
   if (!a || !b) return 0
   if (a === b) return 1
   if (a.length < 2 || b.length < 2) return 0
