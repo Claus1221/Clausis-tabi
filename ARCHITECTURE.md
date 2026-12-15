@@ -7,7 +7,8 @@
 
 Tabi (旅 „Reise") ist eine PWA zum Japanisch-Lernen für Reisende: Hiragana/Katakana,
 Wörter, Grammatik, eine durchgehende „Reise" (Lernpfad mit Geschichts-Kapiteln),
-Übungen (SRS + gemischt + Rollenspiel) und Fortschritt (XP, Level, aktive Tage).
+Üben (Wiederholen, Situationen, Werkzeuge) und „Mein Japanisch“ (Kann-Liste, Satzbuch,
+Nachschlagen, Statistik mit XP, Level, aktiven Tagen).
 React + Vite, Daten in Firebase/Firestore, Deployment via GitHub Pages.
 
 ---
@@ -22,11 +23,11 @@ main.jsx
   └─ AuthGate.jsx            (Login-Wand, Auth-Context)
        └─ LangGate.jsx       (Sprachwahl nach dem Login, Sprach-Context; lädt lazy;
             │                 zeigt Schreibfehler der Sprachwahl als Banner)
-            ├─ TabiApp.jsx   (Japanisch. Orchestrator: Header, TabBar, ProgressCtx-Provider,
-            │   │             lazy-geladene Screens)
+            ├─ TabiApp.jsx   (Japanisch. Orchestrator: Header nur mit ⚙, TabBar mit 3 Tabs,
+            │   │             ProgressCtx-Provider, lazy-geladene Screens)
             │   └─ screens/      (ein Vollbild je Tab; default-Export, lazy)
             │        └─ components/   (geteilte UI-Bausteine)
-            │             └─ lib/     (reine Logik: SRS, Dialog-Gating, Szene-SVG …)
+            │             └─ lib/     (reine Logik: SRS, Pfadzustände, Szene-SVG …)
             │                  └─ data/    (reine Inhaltsdaten, kein React)
             │                       └─ theme.js · state/ · useProgress.js · kanaStrokes.js
             └─ ne/NepaliApp.jsx  (Nepali, Geschwister von TabiApp; eigene Schichten
@@ -56,7 +57,7 @@ höheren Schicht importieren (außer Geschwister in `lib/` mit klarer Richtung, 
 | `accessStore.js` | Freigabeliste in Firestore (`allowed/<e-mail>`): `watchAllowed` (Live-Liste, nach E-Mail sortiert), `addAllowed`, `removeAllowed`. Nur der Admin darf schreiben (Firestore-Regeln). |
 | `kanaStrokes.js` | Generierte KanjiVG-Strichpfade: `HIRAGANA`, `KATAKANA`, `KANA_STROKES`, `STROKE_VIEWBOX`. (Generator: `scripts/gen-kana-strokes.mjs`.) |
 | `theme.js` | `C` (Farb-Token) · `JP` (japanischer Font-Stack) · `NE` (Devanagari-Font-Stack). |
-| `TabiApp.jsx` | Root-Orchestrator (≈120 Z.). Hält Tab-State, lädt Screens via `React.lazy`, stellt `ProgressCtx` bereit (samt `loading`). **Lade-Tor** wie in `ne/NepaliApp.jsx`: solange `loading` (aus `useProgress`) wahr ist, steht statt des Screens `ScreenFallback` (Kopfzeile und TabBar bleiben) – so rechnet kein Screen mit dem leeren Standard, und das Auto-Scroll der Reise zur nächsten Station läuft erst mit echtem Lernstand. |
+| `TabiApp.jsx` | Root-Orchestrator (≈120 Z.). Drei Tabs `reise` · `ueben` · `meinjapanisch` (`components/ui.jsx: JA_TABS`), dazu `einstellungen` hinter dem ⚙ im Header (Rücksprung auf den vorigen Tab). Der Header zeigt nur Hanko, Titel und ⚙ – Level steht in „Mein Japanisch → Statistik“, Abmelden unter Einstellungen → Konto. Hält Tab-State, lädt Screens via `React.lazy`, stellt `ProgressCtx` bereit (samt `loading`). **Lade-Tor** wie in `ne/NepaliApp.jsx`: solange `loading` (aus `useProgress`) wahr ist, steht statt des Screens `ScreenFallback` (Kopfzeile und TabBar bleiben) – so rechnet kein Screen mit dem leeren Standard, und das Auto-Scroll der Reise zur nächsten Station läuft erst mit echtem Lernstand. |
 
 ### `ne/` — Zweig für Nepali (Yatra)
 Alles Nepalische liegt unter `src/ne/` mit denselben Schichten wie oben.
@@ -295,6 +296,9 @@ Grammatik: `g:` + id – alles nach `nfc`. Einzige Stelle, die Wort-Schlüssel b
 | `lang.js` | `LANGS`, `NE_PUBLIC`, `selectableLangs`, `progressPath`, `profilePath`, `initialLang`, `resolveLang` (Entscheidungstabelle von `useProfile`: Wahl > gelesener Stand > Geräte-Hinweis > laden) | – |
 | `xp.js` | `XP_PER_KANA/CARD/WORD/GRAMMAR/CHAPTER/DIALOG` | – |
 | `kanaStats.js` | `totalKanaCount`, `completedKanaList`, `completedKanaCount` | data/kana |
+| `weakKana.js` | `weakKanaInfo(progress)` → `{ learned, weak, share, isWeak }`: „wackelig“ = gelerntes Kana ohne Plan-Eintrag oder Kenntnisstufe < 2; `isWeak` ab `WEAK_KANA_SHARE` (30 %) und mindestens `WEAK_KANA_MIN` (4) gelernten Kana – klappt im Üben-Tab die Werkzeuge auf. Tests: `weakKana.test.js` | **lib/kanaStats**, **lib/srs** |
+| `situations.js` | `situationWorlds(progress, path)` → Welten mit ihren Szenen `{ id, node, state, playable, done, talk, talkOpen, talkDone }`; spielbar nach `stationStates`/`PLAYABLE_STATES` wie auf der Reise (nicht mehr nach `dialogGate` und DIALOGS-Reihenfolge). Tests: `situations.test.js` | data/path, data/dialogs, **lib/path**, **lib/talk** |
+| `canDo.js` | `canDoList(progress, { path, today })` (Kann-Liste: Welten mit Erledigtem, `gestempelt`/`unterwegs`, `refresh` aus `freshEtappeStatus`), `worldOfStation`, `worldOfKana` (Welt-Name für „kommt auf der Reise“). Tests: `canDo.test.js` | data/path, data/kana, useProgress, **lib/path**, **lib/comeback** |
 | `speech.js` | `speak` (gibt ein Versprechen zurück: löst auf, wenn zu Ende gesprochen), `stopSpeaking`, `onSpeechState`, `speakItem`, `speakTokens`, `itemReading`, `copyText` | data/words, data/chapters, **lib/apiKey**, **lib/ttsCloud** |
 | `listen.js` | `SPEECH_INPUT_SUPPORTED`, `startListening`, `stopListening`, `normalizeJa`, `matchSpoken` | – (Web Speech API, ja-JP) |
 | `apiKey.js` | `getApiKey`/`setApiKey` (Anthropic), `getTtsKey`/`setTtsKey`/`hasTtsKey` (Google TTS) | – (beide Keys nur in localStorage) |
@@ -304,7 +308,7 @@ Grammatik: `g:` + id – alles nach `nfc`. Einzige Stelle, die Wort-Schlüssel b
 | `learned.js` | `learnedItems` (alle SRS-Karten zu einem Fortschritt) | data/words, **lib/kanaStats**, **lib/chapters**, **lib/grammarSrs** |
 | `grammarSrs.js` | `grammarKey`, `isGrammarKey`, `topicForKey`, `grammarKeys`, `pickDrill` | data/grammar (Grammatik als SRS-Karte) |
 | `srs.js` | `srsItemInfo`, `SRS_RATINGS`, `shuffled`, `feedbackColor`, `buildRounds`, `OPTIONS_PER_ROUND`, `SRS_STAGES`, `srsStageIndex` | theme, data/kana, data/words, data/chapters, useProgress |
-| `dialog.js` | `lexTokens`, `dialogGate`, `reiseVocab`, `curriculumVocab`, `tokenGrammarId`, `ROLE_GRAMMATICAL`, `phrasesFromTurns`, `dialogPhrases`, `dialogShakyWords`, … | data/dialogs, data/words, data/chapters, useProgress |
+| `dialog.js` | `lexTokens`, `dialogRequirements`, `reiseVocab`, `tokenGrammarId`, `ROLE_GRAMMATICAL`, `phrasesFromTurns`, `dialogPhrases`, `dialogShakyWords`, … | data/dialogs, data/words, data/chapters, useProgress |
 | `chapters.js` | `chapterSrsKeys`, `chapterStarsLive`, `chapterStarsShown`, `computeAllChapterStars`, `weakChapterList` (erlebte Kapitel unter 2 ⭐, schwächstes zuerst – nutzt `lib/today.js` für „Festigen“; die frühere Kapitel-Bremse gibt es nicht mehr, `BRAKE_LIMIT` steht nur noch für Tests) | data/chapters, **lib/srs** |
 | `furigana.jsx` | `renderFuri`, `furiPlain`, `HAS_JP` | – (enthält JSX → `.jsx`) |
 | `scene.jsx` | `sceneTree`, `sceneTorii`, `verticalRidge`, `buildBackdrop(bands, W = 400)` (Kulisse 1:1 in der gemessenen Kartenbreite `W`, Rücken mit festem Randabstand), `SCENE_THEME_NAMES` (gültige `theme`-Werte: country, mountain, city, garden), `roadPath`, `STATE_PALETTE` (done, current, open, waived, locked) | – (SVG-JSX → `.jsx`) |
@@ -323,20 +327,21 @@ Grammatik: `g:` + id – alles nach `nfc`. Einzige Stelle, die Wort-Schlüssel b
 > `talk.js → dialog.js`, `learned.js → {kanaStats.js, chapters.js, grammarSrs.js}`,
 > `srs.js → grammarSrs.js`, `reviewPlan.js → {learned.js, grammarSrs.js, srs.js, chapters.js, path.js, comeback.js}`,
 > `today.js → {path.js, reviewPlan.js, comeback.js, chapters.js, talk.js, srs.js}`,
-> `comeback.js → path.js`.
+> `comeback.js → path.js`, `weakKana.js → {kanaStats.js, srs.js}`,
+> `situations.js → {path.js, talk.js}`, `canDo.js → {path.js, comeback.js}`.
 > Sonst keine.
 
 ### `components/` — geteilte UI
 | Datei | Exporte | Notiz |
 |---|---|---|
-| `ui.jsx` | `Card`, `Btn`, `Emoji`, `TabBar`, `Stars`, `LibSheet` | Generische Atome/Chrome; hängt nur an `theme`. `TabBar({ active, setActive, tabs, font })`: ohne `tabs`/`font` die japanische Leiste (旅 辞書 練習 進歩, Schrift `JP`); Nepali reicht eigene Tabs und `NE` herein. |
+| `ui.jsx` | `Card`, `Btn`, `Emoji`, `TabBar`, `Stars`, `LibSheet` | Generische Atome/Chrome; hängt nur an `theme`. `TabBar({ active, setActive, tabs, font })`: ohne `tabs`/`font` die japanische Leiste `JA_TABS` (旅 Reise · 練習 Üben · 帳 Mein Japanisch, Schrift `JP`); Nepali reicht eigene Tabs und `NE` herein. |
 | `avatar.jsx` | `Avatar` | Gezeichneter Gesprächspartner + Bühne fürs freie Gespräch (SVG, Stil von `lib/scene.jsx`). Stimmungen: `idle`/`speaking`/`listening`/`thinking`/`happy`. Dauer-Bewegung als CSS-Klassen in `index.css` (`tabi-mood-*`), Zufälliges (Blinzeln, Mundtakt) in React. |
 | `kana.jsx` | `StrokeDisplay`, `DrawCanvas` | Strichanimation + Mal-Canvas. |
 | `japanese.jsx` | `CardNote`, `KanjiOrigin`, `WordDetail`, `TappableSentence`, `TappableJp`, `StoryLine` | Antippbare JP-Texte + Wort-Detail. |
 | `ueben.jsx` | `UebenHead`, `UebenEmpty`, `UebenDone` | Übungs-Rahmen (Kopf/Leer/Fertig). `UebenHead` nimmt optional `closeSize` (px, Tippfläche des ✕ + `aria-label`); ohne Angabe Ausgabe wie bisher. |
 | `BuildStep.jsx` | `BuildStep` | Satz-aus-Kacheln-Aufgabe. **Von Üben UND Reise geteilt.** |
 | `reise/WelcomeBack.jsx` | `WelcomeBack`, `StoryRecap`, `QuickTest` | Wiedereinstieg auf der Reise (Logik in `lib/comeback.js`): Willkommens-Karte statt Tageskopf mit den Ablauf-Schritten, „Was bisher geschah“ (Vollbild mit Audio), Kurz-Test (nutzt `BuildStep`). Szene und Karten startet `reise.jsx` bzw. der Üben-Tab. |
-| `reise/TodayBar.jsx` | `TodayBar`, `TodayInfo` | Heute-Kopf der Reise (Logik in `lib/today.js: nextAction`): einzeilig, `position: sticky; top: 0` im scrollenden Bereich von `TabiApp`, opak, `z-index` über der Karte; EIN Primärknopf (`'rest'`/`'comeback'` als ruhiger Hinweis ohne Knopf) und rechts ein kleiner Zweitknopf. Keine Fällig-Gesamtzahl außerhalb des Wiederholen-Labels. `TodayInfo` (scrollt mit): „📖 Deine Geschichte“, „x / y Stationen erledigt“, „a/7 Tage diese Woche“ (`lib/stats.js`), dünne Fortschrittslinie. Tests: `TodayBar.test.jsx` (jede `kind`-Variante) |
+| `reise/TodayBar.jsx` | `TodayBar`, `TodayInfo` | Heute-Kopf der Reise (Logik in `lib/today.js: nextAction`): einzeilig, `position: sticky; top: 0` im scrollenden Bereich von `TabiApp`, opak, `z-index` über der Karte; EIN Primärknopf (`'rest'`/`'comeback'` als ruhiger Hinweis ohne Knopf) und rechts ein kleiner Zweitknopf. Keine Fällig-Gesamtzahl außerhalb des Wiederholen-Labels. `TodayInfo` (scrollt mit): „📖 Deine Geschichte“, „x / y Stationen erledigt“, dünne Fortschrittslinie (die aktiven Tage der Woche stehen nur in Mein Japanisch → Statistik). Tests: `TodayBar.test.jsx` (jede `kind`-Variante) |
 | `reise/StationSheet.jsx` | `StationSheet` | EIN Bottom-Sheet für jede erledigte Station: Kopf (Art + Titel), Stand (Kapitel: Sterne, Sterne-Hinweis, „neue Wörter“-Hinweis; sonst „erledigt ✓“ plus Stand der Karteikarten aus `stationCardSummary`: Anzahl · gefestigt · fällig), „Kurz üben“ (nur mit Karten; Kapitel immer) und „Nochmal erleben“. Tests: `StationSheet.test.jsx` |
 | `grammarDrill.jsx` | `GrammarDrill` | Lückensatz mit Auswahl – die Form, in der Grammatik im Wiederholungsplan auftaucht (bewusst keine Karteikarte: bei Grammatik zählt das Anwenden). |
 
@@ -344,13 +349,12 @@ Grammatik: `g:` + id – alles nach `nfc`. Einzige Stelle, die Wort-Schlüssel b
 | Datei | default | Lokale (nicht exportierte) Unterkomponenten |
 |---|---|---|
 | `reise.jsx` | `ReiseScreen` (Zustände, Geometrie und Gipfelsterne aus `lib/path.js`; Kulisse je Welt aus `theme` in `PATH`, in der gemessenen Kartenbreite gezeichnet; `open`/`waived`-Stationen mit Abzeichen „NEU“/„STEMPEL“; oben der klebende Heute-Kopf `TodayBar` mit der Aktion aus `lib/today.js: nextAction` (keine Kapitel-Bremse mehr: die current-Station ist immer direkt spielbar), nach einer Pause stattdessen `WelcomeBack` mit „Weiter: …“ als zurückgenommenem Zweitknopf; Ablauf-Schritte je Rückkehr in `comebackMemo` (plus `sessionStorage` als Sofort-Puffer), Szene über `DialogPlay` mit `preferSpeak`/`onFinish`/`scaffoldOverride`; erledigte Stationen öffnen `StationSheet`; „Frei sprechen“ startet `TalkPlay` als Overlay (auch als Anschluss an eine Szene über `onFreeTalk`, nur mit KI-Key); schwebender Knopf „📍 Zu meiner Station“ per `IntersectionObserver` auf die current-Station (ohne IntersectionObserver kein Knopf); Auto-Scroll beim Öffnen – dank Lade-Tor in `TabiApp` erst mit echtem Lernstand. **Alle Hooks stehen vor den frühen Overlay-returns** (Test in `reise.test.jsx`) | `ChoiceStep`, `IntroStep`, `TraceStep`, `ChapterPlayer`, `CardPractice` („Kurz üben“: Kartenliste + Titel, Kapitel-Sonderfälle Einführung neuer Wörter und `scheduleNew`; nur fällige Karten bewegen den Plan), `StoryJournal` |
-| `lernen.jsx` | `LernenScreen` | `PhraseList`, `KanaLibrary`, `WordLibrary`, `GrammarLibrary` (reine Nachschlage-Bibliothek) |
-| `ueben.jsx` | `UebenScreen` (`initialMode` `'review'` = die eine Wiederholung, `'srs'` als alter Name; `onJourney` für „Weiter auf der Reise“) | `SRSQuiz` (Modus `'due'` = Deck aus `lib/reviewPlan.js` mit Ende „Für heute geschafft“ + „10 weitere“; `initialMode` `'comeback'` = Auffrischungs-Karten des Wiedereinstiegs aus `comebackOpenDeck`, Ende „Weiter zum Wiedereinstieg“; Modus `'free'` = Fleiß; Regeln aus `lib/reviewSession.js`, gerechnet auf einer Ref gegen Doppeltipps), `PracticeQuiz`, `TypeQuiz`, `SentenceQuiz`, `MixQuiz` (freies Training, kein Wiederholen-Einstieg mehr), `MixStep`, `DialogHub` |
-| `fortschritt.jsx` | `FortschrittScreen` (Kopf: XP, Level, „x/7 Tage diese Woche“, „Lerntage gesamt“ aus `lib/stats.js`; Serien-Abzeichen an `bestStreak`; Monatsblick mit Pausenwochen) | – |
-| `settings.jsx` | `SettingsScreen` (Abschnitt „Wiederholung“: Tagesumfang klein/mittel/groß → `settings.dailySize`; die frühere Standard-Wiederholung ist entfallen) | `NumberSetting` |
+| `ueben.jsx` | `UebenScreen` (`initialMode` `'review'` = die eine Wiederholung, `'srs'` als alter Name; `onJourney` für „Weiter auf der Reise“). Menü in drei Gruppen: **Wiederholen** (EIN Knopf mit `reviewSummary(...).today`, sonst „Für heute geschafft“ + „N weitere“ → `'reviewMore'`; keine Fällig-Gesamtzahl), **Situationen** (Szenen nach Welt aus `lib/situations.js`, je „Szene spielen“ → `DialogPlay` und nach gemeisterter Szene „Frei sprechen“ → `TalkPlay` (nur mit KI-Key, sonst 🔑-Hinweis); gesperrte Szenen ohne Knopf „kommt auf der Reise“; „Grammatik sprechen“ als eigener Eintrag; Abschluss wie auf der Reise: `completeDialog`/`completeTalk` samt XP nur beim ersten Mal), **Werkzeuge** (eingeklappt, Aufklapp-Zustand nur lokal; automatisch offen bei `weakKanaInfo(...).isWeak`): Satzbau, Schrift auffrischen (Erkennen, Hören, Tippen), freies Training (Gemischt, Fleiß). **Alle Hooks vor den frühen returns** (Test in `ueben.test.jsx`) | `SRSQuiz` (Modus `'due'` = Deck aus `lib/reviewPlan.js` mit Ende „Für heute geschafft“ + „10 weitere“; `initialMode` `'comeback'` = Auffrischungs-Karten des Wiedereinstiegs aus `comebackOpenDeck`, Ende „Weiter zum Wiedereinstieg“; Modus `'free'` = Fleiß; Regeln aus `lib/reviewSession.js`, gerechnet auf einer Ref gegen Doppeltipps), `PracticeQuiz`, `TypeQuiz`, `SentenceQuiz`, `MixQuiz` (freies Training, kein Wiederholen-Einstieg mehr), `MixStep`, `GrammarTalkHub`, `ReviewGroup`, `SituationsGroup`, `SceneRow`, `ToolsGroup` |
+| `meinjapanisch.jsx` | `MeinJapanischScreen` (ersetzt die früheren `lernen.jsx` und `fortschritt.jsx`, beide gelöscht): oben „Was du schon kannst“ (`lib/canDo.js: canDoList` – je Welt x/y, gestempelt/unterwegs, „auffrischen“), darunter Umschalter **Satzbuch** (Standard: Wendungen aus `extraPhrases`, Merkhilfen aus `srs[key].note`, die Reise-Sätze `PHRASES` mit Suche; alles abspielbar, leere Teile ausgeblendet) · **Nachschlagen** (Wörter, Grammatik, Schrift mit Suche bzw. Kana-Tafel; je Eintrag „✓ gelernt“ oder „kommt auf der Reise · <Welt>“) · **Statistik** (EINE Karte: Level, XP gesamt, aktive Tage diese Woche, Lerntage gesamt, Tagesziel heute (`effectiveGoal`), Level-Balken, XP-Verlauf mit Pausenwochen, Wochen-Rückblick, Karten nach Kenntnisstand, Fertigkeiten; darunter die Abzeichen, Serien-Abzeichen an `bestStreak`). Kein Wiederholen-Knopf, kein Zurücksetzen. Nur lesen. Tests: `meinjapanisch.test.jsx` | `CanDo`, `Satzbuch`, `MyPhrases`, `MyNotes`, `PhraseList`, `Nachschlagen`, `WordLibrary`, `GrammarLibrary`, `KanaLibrary`, `Statistik` |
+| `settings.jsx` | `SettingsScreen` in drei Gruppen: **Lernen** (Tagesumfang klein/mittel/groß → `saveSettings({ dailySize })`, Antwortmöglichkeiten, Szenen-Optionen; unter „Mehr“ das XP-Tagesziel), **Gespräch & KI** (`talkScaffold`, `talkGuide`, API-Keys Anthropic und Google-TTS), **Konto** (Sprache, „Angemeldet als“, Abmelden über `useAuth().logout`, „Fortschritt zurücksetzen“ mit Sicherheitsabfrage → `reset()`, `AdminUsers` nur für Admins). `standardReview`, `roundSize`, `freeSize` werden nicht mehr angeboten (bleiben gespeichert und intern gültig). Exportiert zusätzlich `DailySizePicker` (hooklos, für den Test). Tests: `settings.test.jsx` | `NumberSetting`, `KeySetting`, `ChoiceRow`, `GroupHead`, `SubHead` |
 | `adminUsers.jsx` | `AdminUsers` (Abschnitt „Nutzer verwalten“, nur für Admins in den Einstellungen) | – |
-| `players.jsx` | *(keine)* — exportiert `LessonPlayer`, `BlockCourse`, `GrammarLesson`, `DialogPlay` | lokal: `QuizStep`, `BlockQuiz`, `GrammarExercise`. Lektions-Overlays der Pfad-Stationen (`reise.jsx`); `DialogPlay` nutzt zusätzlich der `DialogHub` in `ueben.jsx`; optionale Props `preferSpeak` (Sprechen bevorzugen, Rückfall auf Antippen) , `onFinish` (Ende erreicht, auch bei `alreadyDone`) und `scaffoldOverride` (feste Hilfe-Stufe statt `HARDER_SCAFFOLD`, Wiedereinstieg). |
-| `talk.jsx` | `TalkPlay` | Freies KI-Gespräch (Zustandsmaschine + Avatar-Bühne + Nachbesprechung). Wird wie `players.jsx` vom `DialogHub` in `ueben.jsx` eingebunden — dieselbe dokumentierte Ausnahme (Overlay-Screen, kein Tab). |
+| `players.jsx` | *(keine)* — exportiert `LessonPlayer`, `BlockCourse`, `GrammarLesson`, `DialogPlay` | lokal: `QuizStep`, `BlockQuiz`, `GrammarExercise`. Lektions-Overlays der Pfad-Stationen (`reise.jsx`); `DialogPlay` nutzen zusätzlich die „Situationen“ in `ueben.jsx`; optionale Props `preferSpeak` (Sprechen bevorzugen, Rückfall auf Antippen) , `onFinish` (Ende erreicht, auch bei `alreadyDone`) und `scaffoldOverride` (feste Hilfe-Stufe statt `HARDER_SCAFFOLD`, Wiedereinstieg). |
+| `talk.jsx` | `TalkPlay` | Freies KI-Gespräch (Zustandsmaschine + Avatar-Bühne + Nachbesprechung). Wird wie `players.jsx` von den „Situationen“ in `ueben.jsx` eingebunden — dieselbe dokumentierte Ausnahme (Overlay-Screen, kein Tab). |
 
 ---
 
@@ -376,8 +380,11 @@ Grammatik: `g:` + id – alles nach `nfc`. Einzige Stelle, die Wort-Schlüssel b
   Thema zu (`BAND_THEMES`: Land → Berge → Stadt → Tempelgarten, passend zur erzählten
   Welt) und übergibt das an `lib/scene.jsx` (`buildBackdrop(bands)`), das je Band
   eigenen Himmel/Rücken/Dekor zeichnet. Neue Welt in `PATH` → `BAND_THEMES` ergänzen.
-- **Rollenspiel-Freischaltung:** `lib/dialog.js` (`dialogGate`) leitet Vokabel-/
-  Grammatik-Bedarf aus den Antwortsätzen ab und prüft gegen das, was die Reise lehrt.
+- **Szenen-Freischaltung:** überall nach dem Pfadzustand (`lib/path.js: stationStates`/
+  `PLAYABLE_STATES`) – auf der Reise wie im Üben-Tab (`lib/situations.js`). Eine eigene
+  Vokabel-/Grammatik-Sperre gibt es nicht mehr; `lib/dialog.js: dialogRequirements`
+  leitet den Grammatik-Bedarf aus den Antwortsätzen ab, und `data/path.test.js`
+  sichert damit, dass diese Grammatik im Pfad VOR der Szene liegt.
 - **Freies Gespräch** (`screens/talk.jsx`, Didaktik: `DIDAKTIK.md` „Gesprächs-Treppe"):
   Zu jeder Szene gibt es ein KI-gespieltes Gegenstück (`data/talks.js`). Es öffnet
   erst, wenn die Szene gemeistert ist (`lib/talk.js: talkGate`) und ein eigener
@@ -414,8 +421,8 @@ Grammatik: `g:` + id – alles nach `nfc`. Einzige Stelle, die Wort-Schlüssel b
   Übernehmen an (`useProgress: addPhrase` → `progress.extraPhrases` + sofort
   eingeplante SRS-Karte). Alle Stapel/Zähler ziehen ihre Item-Liste aus
   `lib/learned.js: learnedItems` – eine Quelle, damit „fällig" überall gleich zählt.
-- **Die eine Wiederholung:** Jeder Wiederholen-Knopf (Heute-Kopf der Reise, Fortschritt,
-  Üben-Banner und -Kachel) ruft `TabiApp: startReview`
+- **Die eine Wiederholung:** Jeder Wiederholen-Knopf (Heute-Kopf der Reise und der
+  Wiederholen-Knopf im Üben-Tab) ruft `TabiApp: startReview`
   → Üben-Tab mit `initialMode: 'review'` → `SRSQuiz` im Modus `'due'`. Das Deck baut
   `lib/reviewPlan.js: todayDeck`, gedeckelt auf den Rest des Tagesumfangs
   (`sessionLimit`) plus heute vergessene, wieder fällige Karten; angezeigt wird überall `reviewSummary(...).today`.
@@ -534,7 +541,7 @@ Jeder Datentyp lebt in genau einer `data/`-Datei. Neue Inhalte = dort eintragen.
 - **Kanji-Herkunft** (`data/kanjiOrigin.js`): je neuem Kanji `{ type, radical?, parts?:[{c,de}], note }`.
 - **Dialog/Rollenspiel** (`data/dialogs.js` → `DIALOGS` + Lexikon `DIALOG_LEX`): Jeder Zug ist `{ npc, de, options, answer, answerDe }`. `answerDe` ist die deutsche Bedeutung der ANTWORT (nicht der NPC-Zeile) – ohne sie kann das Aufwärmen nicht abfragen; ein Test erzwingt, dass sie überall steht. Deutsche Felder werden nie gesprochen, brauchen also kein Audio.
 - **Freies Gespräch** (`data/talks.js` → `TALKS`): `{ id, sceneId, title, emoji, goalDe, persona, place, role, complication, goalCheck, maxTurns }`. `place`/`role` müssen in `components/avatar.jsx` (`PLACES`/`ROLES`) existieren; `sceneId` muss eine Szene aus `DIALOGS` sein (per Test geprüft). `complication` ist die geheime Wendung – sie wird der lernenden Person nie vorab gezeigt. Kein Audio nötig (alles zur Laufzeit erzeugt, s. §4).
-- **Pfad-Station** (`data/path.js` → `PATH`): `{ world, sub, theme }` (Überschrift; `theme` = Kulisse aus `SCENE_THEME_NAMES`, Pflicht) oder `{ type:'kana'|'word'|'grammar'|'chapter'|'dialog'|'goal', id, optional? }`. IDs nie umbenennen/löschen (Lernstand); `data/path.test.js` prüft den ID-Schnappschuss, dass jeder Inhalt genau einmal vorkommt, jede Welt ein `theme` hat und die von `dialogGate` verlangte Grammatik vor der Szene liegt. Umsortieren ist sicher: was vor den Stand rückt, wird `open` (`lib/path.js`).
+- **Pfad-Station** (`data/path.js` → `PATH`): `{ world, sub, theme }` (Überschrift; `theme` = Kulisse aus `SCENE_THEME_NAMES`, Pflicht) oder `{ type:'kana'|'word'|'grammar'|'chapter'|'dialog'|'goal', id, optional? }`. IDs nie umbenennen/löschen (Lernstand); `data/path.test.js` prüft den ID-Schnappschuss, dass jeder Inhalt genau einmal vorkommt, jede Welt ein `theme` hat und die von einer Szene verlangte Grammatik (`dialogRequirements`) vor der Szene liegt. Umsortieren ist sicher: was vor den Stand rückt, wird `open` (`lib/path.js`).
 
 Beim Einführen neuer Wörter/Kanji ggf. `KANJI_ORIGIN` und – falls in Story-Sätzen
 verwendet – `STORY_TOKENS`/`DIALOG_LEX` ergänzen, damit Wörter antippbar bleiben.

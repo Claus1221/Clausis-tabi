@@ -21,7 +21,7 @@ export function UebenEmpty({ onClose, text }) {
     <div style={{ padding: 24, textAlign: 'center' }}>
       <div style={{ fontSize: 48, marginBottom: 12 }}>📚</div>
       <h3 style={{ fontSize: 18, marginBottom: 8 }}>Noch zu wenig gelernt</h3>
-      <p style={{ color: C.textMuted, marginBottom: 16 }}>{text || 'Lerne zuerst etwas im Lernen-Tab oder auf der Reise.'}</p>
+      <p style={{ color: C.textMuted, marginBottom: 16 }}>{text || 'Lerne zuerst etwas auf der Reise.'}</p>
       <Btn onClick={onClose}>Zurück</Btn>
     </div>
   )

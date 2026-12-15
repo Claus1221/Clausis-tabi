@@ -36,9 +36,11 @@ danach Vokabeln/Grammatik/Kapitel/Dialoge eng verzahnt. Die alten Tabs
   ≥ 15 Karten heute oder mehr als 2× Tagesumfang fällig steht Wiederholen vorn.
   So verteilen sich neue Kapitel weiter über Tage (Spacing-Effekt statt
   Binge-Lernen).
-- **Dialog-Gating** (`lib/dialog.js: dialogGate`): eine Gesprächs-Szene öffnet
-  erst, wenn Vokabeln UND Grammatik ihrer Antwortsätze im Pfad gelernt wurden.
-  Selbst-nachziehend: was der Pfad (noch) nicht lehrt, sperrt nicht.
+- **Szenen-Freischaltung nach dem Pfad**: eine Gesprächs-Szene ist spielbar, sobald
+  ihre Station auf der Reise erreicht ist (`lib/path.js: stationStates`) – im
+  Üben-Tab (Situationen, `lib/situations.js`) nach derselben Regel. Dass die
+  Grammatik ihrer Antwortsätze vorher gelehrt wird, sichert die Pfad-Reihenfolge
+  ab (`data/path.test.js` mit `lib/dialog.js: dialogRequirements`).
 
 ### SRS (Spaced Repetition, SM-2 angepasst)
 - SM-2 in `useProgress.js`; Bewertungen Nochmal/Schwer/Gut/Leicht → q 1/3/4/5.
@@ -195,7 +197,7 @@ gesprochen ist gesprochen, sonst lohnt sich das Wagnis nicht.
 
 | Kontext | Typen |
 |---|---|
-| Üben-Tab | **Wiederholen** (die eine Wiederholung, s. u.), Fleiß-Übung, Gemischt üben (freies Training), Erkennen (Zeichen→Lesung), Hören (Audio→Zeichen), Tippen (Romaji), Satzbau, Rollenspiel |
+| Üben-Tab | **Wiederholen** (die eine Wiederholung, s. u.) · **Situationen** (Szene spielen, Frei sprechen, Grammatik sprechen) · **Werkzeuge**, eingeklappt: Satzbau, Schrift auffrischen (Erkennen Zeichen→Lesung, Hören Audio→Zeichen, Tippen Romaji), freies Training (Gemischt üben, Fleiß-Übung) |
 | Kapitel (Reise) | story, intro, pic, pic_choice, audio, sign, dialog, gap, tf, build, trace |
 | Kana-Lektion | Merkhilfe → Strichfolge-Animation → Nachzeichnen → Quiz |
 | Wort-Block | Intro → 5× Wort-Detail → Kanji→Bedeutung-Quiz |

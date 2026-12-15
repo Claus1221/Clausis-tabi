@@ -42,11 +42,11 @@ export function Emoji({ name, size = 48, style }) {
 
 // ─── Tiny components ─────────────────────────────────────────────────────────
 
-const JA_TABS = [
+// Japanisch: drei Tabs (Einstellungen über ⚙ im Header, kein eigener Tab).
+export const JA_TABS = [
   { id: 'reise', label: '旅', sub: 'Reise' },
-  { id: 'lernen', label: '辞書', sub: 'Bibliothek' },
   { id: 'ueben', label: '練習', sub: 'Üben' },
-  { id: 'fortschritt', label: '進歩', sub: 'Fortschritt' },
+  { id: 'meinjapanisch', label: '帳', sub: 'Mein Japanisch' },
 ]
 // tabs/font: andere Kurse (Nepali) reichen eigene Zeichen und Schrift herein;
 // ohne Angabe bleibt die japanische Leiste unverändert.

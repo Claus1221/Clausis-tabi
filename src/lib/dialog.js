@@ -24,12 +24,11 @@ export function lexTokens(line) {
   return out
 }
 
-// ─── Rollenspiel-Freischaltung: Vokabeln & Grammatik müssen in der Reise dran kommen ──
-// Strikt nach Nutzerwunsch: eine Gesprächs-Szene öffnet sich erst, wenn die Wörter
-// UND die Grammatik, die ihre Antworten verlangen, schon in der Reise gelernt wurden.
-// Wichtig: Wörter, welche die Reise (noch) gar nicht lehrt, zählen NICHT als Sperre –
-// so blockiert nichts dauerhaft. Sobald die Reise um solche Vokabeln wächst (TODO Reise),
-// greift die Sperre für diese Wörter automatisch.
+// ─── Was eine Szene verlangt, was die Reise lehrt ────────────────────────────
+// Freigeschaltet wird eine Szene überall nach ihrem Pfadzustand (lib/path.js,
+// lib/situations.js). Die Hilfen hier leiten ab, welche Wörter und welche Grammatik
+// ihre Antworten verlangen (data/path.test.js: Grammatik liegt im Pfad VOR der Szene)
+// und welche Vokabeln die Reise lehrt (Wortschatz-Grenze im freien Gespräch, lib/talk.js).
 
 // Partikeln/Kopula werden über die Grammatik geprüft, nicht als „Vokabel".
 export const ROLE_GRAMMATICAL = new Set(['は', 'が', 'を', 'に', 'で', 'の', 'か', 'へ', 'と', 'も', 'よ', 'です'])
@@ -72,12 +71,6 @@ export function reiseVocab(blockIds, chapterIds) {
   return set
 }
 
-// Was die GESAMTE Reise theoretisch lehrt (einmalig, zur Ausnahme nicht lehrbarer Wörter).
-let _curriculumVocab = null
-export function curriculumVocab() {
-  if (!_curriculumVocab) _curriculumVocab = reiseVocab(WORD_BLOCKS.map(b => b.id), CHAPTERS.map(c => c.id))
-  return _curriculumVocab
-}
 
 // Antwort-Sätze einer Szene (bei Wiederholungs-Knoten aus den Quellszenen).
 export function dialogAnswers(node) {
@@ -86,6 +79,9 @@ export function dialogAnswers(node) {
 }
 
 // Vokabel- & Grammatik-Anforderungen einer Szene aus ihren Antworten ableiten.
+// Keine Freischalt-Regel mehr (seit Stufe 4 gilt überall der Pfadzustand,
+// lib/situations.js) – data/path.test.js sichert damit ab, dass die verlangte
+// Grammatik im Pfad VOR der Szene liegt.
 export function dialogRequirements(node) {
   const vocab = new Set(), grammar = new Set()
   dialogAnswers(node).forEach(ans => lexTokens(ans).forEach(tok => {
@@ -93,18 +89,6 @@ export function dialogRequirements(node) {
     if (DIALOG_LEX[tok.t] && !ROLE_GRAMMATICAL.has(tok.t)) vocab.add(tok.t)
   }))
   return { vocab: [...vocab], grammar: [...grammar] }
-}
-
-// Freischalt-Prüfung: offen? + was in der Reise noch fehlt (Grammatik-IDs, Vokabeln).
-export function dialogGate(node, progress, done) {
-  if (done.includes(node.id)) return { open: true, missGrammar: [], missVocab: [] }
-  const learnedG = new Set(progress.completedGrammar || [])
-  const learnedV = reiseVocab(progress.completedWordBlocks || [], progress.completedChapters || [])
-  const teachableV = curriculumVocab()
-  const { vocab, grammar } = dialogRequirements(node)
-  const missGrammar = grammar.filter(g => !learnedG.has(g))
-  const missVocab = vocab.filter(w => teachableV.has(w) && !learnedV.has(w))
-  return { open: missGrammar.length === 0 && missVocab.length === 0, missGrammar, missVocab }
 }
 
 // ─── Aufwärmen vor einer Szene ───────────────────────────────────────────────

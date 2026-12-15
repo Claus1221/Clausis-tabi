@@ -45,9 +45,9 @@ export function TodayBar({ action, onPrimary, onSecondary }) {
   )
 }
 
-// Kompakte Zeile unter dem Kopf (scrollt mit): Geschichte, erledigte Stationen und
-// aktive Tage dieser Woche (lib/stats.js, kein Streak). `activeWeek` null = nicht zeigen.
-export function TodayInfo({ doneCount, total, activeWeek, onStory }) {
+// Kompakte Zeile unter dem Kopf (scrollt mit): Geschichte und erledigte Stationen.
+// Die aktiven Tage dieser Woche (Streak-Ersatz) stehen nur in Mein Japanisch → Statistik.
+export function TodayInfo({ doneCount, total, onStory }) {
   const pct = total ? Math.round(doneCount / total * 100) : 0
   return (
     <div style={{ padding: '8px 12px 10px', position: 'relative', zIndex: 1 }}>
@@ -58,7 +58,6 @@ export function TodayInfo({ doneCount, total, activeWeek, onStory }) {
           padding: '4px 12px', fontSize: 12, fontWeight: 600, color: C.indigo, fontFamily: 'inherit', cursor: 'pointer',
         }}>📖 Deine Geschichte</button>
         <span>{doneCount} / {total} Stationen erledigt</span>
-        {activeWeek != null && <span>{activeWeek}/7 Tage diese Woche</span>}
       </div>
       <div aria-hidden="true" style={{ height: 3, background: C.washiDark, borderRadius: 2, overflow: 'hidden', marginTop: 8 }}>
         <div style={{ height: '100%', width: `${pct}%`, background: C.matcha, borderRadius: 2 }} />

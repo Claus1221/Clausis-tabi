@@ -87,7 +87,7 @@ describe('PATH: Integrität', () => {
     }
   })
 
-  it('die Grammatik, die eine Szene verlangt (dialogGate), liegt im Pfad VOR der Szene', () => {
+  it('die Grammatik, die eine Szene verlangt (dialogRequirements), liegt im Pfad VOR der Szene', () => {
     const late = []
     for (const d of DIALOGS.filter(x => x.id)) {
       const at = indexOf(d.id)

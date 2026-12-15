@@ -45,10 +45,10 @@ const isContent = n => isStation(n) && n.type !== 'goal'
 const isRequired = n => isContent(n) && !n.optional
 
 // Stationstypen, die sich auch AUSSERHALB der Reise abschließen lassen: Szenen
-// ('dialog') und freie Gespräche ('talk') laufen auch im Üben-Tab (会話の道), dort
-// freigegeben nach dialogGate und DIALOGS-Reihenfolge, nicht nach der Pfad-Reihenfolge.
-// Sie dürfen den Stand nicht verschieben, sonst würden Pflicht-Stationen dazwischen
-// still 'open' und der Pfad ließe sich überspringen.
+// ('dialog') und freie Gespräche ('talk') laufen auch im Üben-Tab („Situationen“,
+// lib/situations.js – freigegeben nach denselben Zuständen wie hier, also auch die
+// 'current'-Szene). Sie dürfen den Stand nicht verschieben, sonst würden Pflicht-
+// Stationen dazwischen still 'open' und der Pfad ließe sich überspringen.
 const OFF_PATH_TYPES = new Set(['dialog', 'talk'])
 const marksFrontier = n => isRequired(n) && !OFF_PATH_TYPES.has(n.type)
 

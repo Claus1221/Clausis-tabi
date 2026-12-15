@@ -134,7 +134,7 @@ export function isDue(entry) {
 // ─── Kenntnisstufen ───────────────────────────────────────────────────────────
 // Intervall-Grenzen (in Tagen) zwischen den 5 Stufen:
 //   Neu <1 · Lernphase <7 · Vertraut <30 · Gefestigt <120 · Gemeistert ≥120
-// Einzige Quelle der Wahrheit – der Fortschritt-Screen (SRS_STAGES) baut darauf auf.
+// Einzige Quelle der Wahrheit – die Statistik in Mein Japanisch (SRS_STAGES) baut darauf auf.
 export const SRS_STAGE_BOUNDS = [1, 7, 30, 120]
 
 // Beim Vergessen nur EINE Kenntnisstufe zurück: neues Intervall = Untergrenze der

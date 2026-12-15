@@ -18,7 +18,6 @@ import { comebackOpenDeck, backlogKeys, strongWorldDueKeys } from '../lib/review
 import { comebackState, comebackSteps, nextComebackStep, recapBeats, lastMasteredScene, buildQuickTest, scoreQuickTest, etappeStatusPatch, refreshWorlds, quickTestDone, comebackMemoSteps, comebackSceneScaffold } from '../lib/comeback.js'
 import { nextAction, stationCardSummary } from '../lib/today.js'
 import { talkForScene } from '../lib/talk.js'
-import { learningStats } from '../lib/stats.js'
 import { grammarKey, grammarKeys } from '../lib/grammarSrs.js'
 import { renderFuri, furiPlain } from '../lib/furigana.jsx'
 import { sceneTorii, buildBackdrop, roadPath, STATE_PALETTE } from '../lib/scene.jsx'
@@ -546,7 +545,6 @@ export default function ReiseScreen({ onReview, onComebackCards }) {
   // ab (Tagesregel, Fälligkeiten, Rückkehr) und ist billig genug für jeden Render.
   const aiReady = hasApiKey()
   const act = nextAction(progress, settings, { aiReady })
-  const { activeWeek } = learningStats(progress)
   // Knopf des Heute-Kopfs ausführen (Primär- wie Zweitknopf). 'rest'/'comeback' haben kein Ziel.
   const runAction = a => {
     if (!a) return
@@ -647,7 +645,7 @@ export default function ReiseScreen({ onReview, onComebackCards }) {
     if (active.type === 'dialog') {
       const node = DIALOGS.find(d => d.id === active.id)
       const already = (progress.completedDialogs || []).includes(active.id)
-      // Wie im Üben-Tab (DialogHub): Ist das freie Gespräch zu dieser Szene spielbar,
+      // Wie im Üben-Tab (Situationen): Ist das freie Gespräch zu dieser Szene spielbar,
       // bietet der Abschluss es als nächste Stufe an.
       const follow = talkForScene(active.id)
       return (
@@ -747,8 +745,9 @@ export default function ReiseScreen({ onReview, onComebackCards }) {
       ) : (
         <TodayBar action={act} onPrimary={runAction} onSecondary={runAction} />
       )}
-      <TodayInfo doneCount={doneCount} total={contentNodes.length}
-        activeWeek={cb.pending ? null : activeWeek} onStory={() => setShowStory(true)} />
+      {/* Aktive Tage dieser Woche stehen nur in Mein Japanisch → Statistik (Stufe 4:
+          Level und Streak-Ersatz je nur an einer Stelle). */}
+      <TodayInfo doneCount={doneCount} total={contentNodes.length} onStory={() => setShowStory(true)} />
 
       {/* Karte */}
       <div ref={mapRef} style={{ position: 'relative', width: '100%', height: trackH, overflow: 'hidden' }}>

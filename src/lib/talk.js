@@ -5,8 +5,8 @@
 // Kernidee: Die KI darf nur mit dem sprechen, was die lernende Person gelernt
 // hat. Genau das kann eine allgemeine Chat-App NICHT – hier liegt der ganze
 // didaktische Wert (verständlicher Input auf Lernniveau, „i+1"). Die
-// Wortschatz-Grenze kommt aus demselben `reiseVocab`, das schon die
-// Szenen-Freischaltung steuert (lib/dialog.js) – eine Quelle der Wahrheit.
+// Wortschatz-Grenze kommt aus `reiseVocab` (lib/dialog.js): was die erledigten
+// Wort-Blöcke und Kapitel der Reise lehren – eine Quelle der Wahrheit.
 import { DIALOGS, DIALOG_LEX } from '../data/dialogs.js'
 import { TALK_BY_SCENE } from '../data/talks.js'
 import { lexKeysIn, reiseVocab } from './dialog.js'

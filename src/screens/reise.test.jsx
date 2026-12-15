@@ -36,6 +36,8 @@ describe('ReiseScreen', () => {
     expect(html).toContain('Weiter: ')
     expect(html).toContain('Stationen erledigt')
     expect(html).toContain('📖 Deine Geschichte')
+    // Streak-Ersatz (aktive Tage) steht nur in Mein Japanisch → Statistik
+    expect(html).not.toContain('Tage diese Woche')
     // Alte Kopf-Elemente sind weg
     expect(html).not.toContain('Tagesziel')
     expect(html).not.toContain('Deine Reise 旅')

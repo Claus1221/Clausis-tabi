@@ -4,7 +4,7 @@ import { ProgressCtx } from '../state/ProgressContext.js'
 import { dueItems } from '../useProgress.js'
 import { KANA_DATA } from '../data/kana.js'
 import { KANJI_ORIGIN } from '../data/kanjiOrigin.js'
-import { GRAMMAR, GRAMMAR_GLYPH } from '../data/grammar.js'
+import { GRAMMAR } from '../data/grammar.js'
 import { DIALOGS } from '../data/dialogs.js'
 import { XP_PER_CARD, XP_PER_DIALOG, XP_PER_TALK } from '../lib/xp.js'
 import { completedKanaList } from '../lib/kanaStats.js'
@@ -12,8 +12,9 @@ import { speak, speakItem } from '../lib/speech.js'
 import { SPEECH_INPUT_SUPPORTED } from '../lib/listen.js'
 import { hasApiKey } from '../lib/claude.js'
 import { srsItemInfo, SRS_RATINGS, shuffled, buildRounds, feedbackColor } from '../lib/srs.js'
-import { dialogGate } from '../lib/dialog.js'
-import { talkForScene, talkGate, grammarTalk } from '../lib/talk.js'
+import { talkForScene, grammarTalk } from '../lib/talk.js'
+import { situationWorlds } from '../lib/situations.js'
+import { weakKanaInfo } from '../lib/weakKana.js'
 import { MIX_LABEL, buildMixTasks } from '../lib/mix.js'
 import { learnedItems } from '../lib/learned.js'
 import { buildReviewDeck, todayDeck, reviewSummary, cardCount, moreCount, MORE_CARDS, comebackOpenDeck } from '../lib/reviewPlan.js'
@@ -299,7 +300,7 @@ function PracticeQuiz({ mode, onClose }) {
         <div style={{ fontSize: 48, marginBottom: 12 }}>📚</div>
         <h3 style={{ fontSize: 18, marginBottom: 8 }}>Noch zu wenig gelernt</h3>
         <p style={{ color: C.textMuted, marginBottom: 16 }}>
-          Lerne zuerst ein paar Kana im „Lernen"-Tab – dann kannst du sie hier üben.
+          Lerne zuerst ein paar Kana auf der Reise – dann kannst du sie hier üben.
         </p>
         <Btn onClick={onClose}>Zurück</Btn>
       </div>
@@ -665,115 +666,6 @@ function MixStep({ task, cardReview, onNext }) {
   )
 }
 
-function DialogHub({ onClose }) {
-  const { progress, completeDialog, completeTalk } = useContext(ProgressCtx)
-  const done = progress.completedDialogs || []
-  const talksDone = progress.completedTalks || []
-  const [active, setActive] = useState(null)
-  const [activeTalk, setActiveTalk] = useState(null)
-
-  const steps = DIALOGS.filter(n => !n.section)
-  // Freie Gespräche brauchen einen eigenen Anthropic-Key (der Gesprächspartner
-  // wird ja live erzeugt). Ohne Key wird die Stufe erklärt statt versteckt.
-  const aiReady = hasApiKey()
-
-  if (activeTalk) {
-    return <TalkPlay talk={activeTalk} alreadyDone={talksDone.includes(activeTalk.id)}
-      onComplete={() => completeTalk(activeTalk.id, XP_PER_TALK)}
-      onClose={() => setActiveTalk(null)} />
-  }
-
-  if (active) {
-    const node = DIALOGS.find(n => n.id === active)
-    // Ist das freie Gespräch zu dieser Szene spielbar, bietet der Abschluss es
-    // als nächste Stufe an – der beste Moment dafür ist direkt danach.
-    const follow = talkForScene(active)
-    return <DialogPlay node={node} alreadyDone={done.includes(active)}
-      onComplete={() => completeDialog(active, XP_PER_DIALOG)}
-      onFreeTalk={follow && aiReady ? () => { setActive(null); setActiveTalk(follow) } : undefined}
-      onClose={() => setActive(null)} />
-  }
-
-  const doneCount = steps.filter(s => done.includes(s.id)).length
-
-  return (
-    <div style={{ padding: '16px 16px 24px' }}>
-      <button onClick={onClose} style={{ background: 'none', border: 'none', color: C.textMuted, fontSize: 14, cursor: 'pointer', padding: 0, marginBottom: 10 }}>← Üben</button>
-      <h2 style={{ fontSize: 20, fontFamily: JP, color: C.indigo, margin: '0 0 4px' }}>会話の道 · Gesprächspfad</h2>
-      <p style={{ fontSize: 13, color: C.textMuted, marginBottom: 16 }}>
-        Diese Szenen erlebst du als Stationen deiner Reise 旅 – hier kannst du sie jederzeit frei wiederholen. {doneCount}/{steps.length} gemeistert.
-      </p>
-      {DIALOGS.map((n, i) => {
-        if (n.section) return (
-          <div key={`s${i}`} style={{ margin: '18px 0 8px' }}>
-            <div style={{ fontSize: 16, fontFamily: JP, color: C.sumi }}>{n.section}</div>
-            <div style={{ fontSize: 12, color: C.textMuted }}>{n.sub}</div>
-          </div>
-        )
-        const isDone = done.includes(n.id)
-        const gate = dialogGate(n, progress, done)
-        const si = steps.findIndex(s => s.id === n.id)
-        const prevDone = si <= 0 || done.includes(steps[si - 1].id)
-        const open = isDone || (gate.open && prevDone)
-        const need = [...gate.missGrammar.map(g => GRAMMAR_GLYPH[g] || g), ...gate.missVocab]
-        const lockHint = !gate.open ? `Erst in der Reise lernen: ${need.slice(0, 5).join(' · ')}`
-          : !prevDone ? 'Vorige Szene zuerst abschließen' : null
-        // Oberste Stufe der Gesprächs-Treppe: dieselbe Situation, aber frei und
-        // mit einer unbekannten Wendung (siehe DIDAKTIK.md). Öffnet erst, wenn
-        // die geskriptete Szene sitzt.
-        const talk = talkForScene(n.id)
-        const talkOpen = talk && talkGate(talk, progress).open
-        const talkDone = talk && talksDone.includes(talk.id)
-        return (
-          <div key={n.id}>
-            <button onClick={() => open && setActive(n.id)} disabled={!open}
-              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left',
-                background: '#fff', border: `2px solid ${isDone ? `${C.matcha}55` : open ? C.washiDark : C.washiDark}`,
-                borderRadius: 12, padding: '12px 14px', marginBottom: talkOpen ? 0 : 8, opacity: open ? 1 : 0.5,
-                cursor: open ? 'pointer' : 'default', boxShadow: '0 1px 3px rgba(33,31,27,0.06)' }}>
-              <div style={{ position: 'relative' }}>
-                <Emoji name={n.emoji} size={36} style={{ filter: open ? 'none' : 'grayscale(1)' }} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600, fontSize: 15, color: C.sumi }}>{n.title}{n.review && <span style={{ fontWeight: 400, fontSize: 11, color: C.textMuted }}> · Mix</span>}</div>
-                <div style={{ fontSize: 12, color: C.textMuted }}>{n.goal}</div>
-                {!open && lockHint && (
-                  <div style={{ fontSize: 11, color: C.shu, marginTop: 3, fontFamily: JP }}>🔒 {lockHint}</div>
-                )}
-              </div>
-              <div style={{ fontSize: 18 }}>{isDone ? '✓' : open ? '›' : '🔒'}</div>
-            </button>
-            {talkOpen && (
-              <button onClick={() => aiReady && setActiveTalk(talk)} disabled={!aiReady}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left',
-                  background: aiReady ? `${C.indigo}0B` : '#fff',
-                  border: `2px dashed ${talkDone ? `${C.matcha}66` : aiReady ? `${C.indigo}55` : C.washiDark}`,
-                  borderTop: 'none', borderRadius: '0 0 12px 12px', padding: '9px 14px 11px', marginBottom: 8,
-                  marginTop: -2, opacity: aiReady ? 1 : 0.6, cursor: aiReady ? 'pointer' : 'default' }}>
-                <span style={{ fontSize: 18 }}>🗣</span>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13, color: aiReady ? C.indigo : C.textMuted }}>
-                    Frei sprechen · {talk.title}
-                  </div>
-                  <div style={{ fontSize: 11, color: C.textMuted }}>
-                    {aiReady
-                      ? 'Echtes Gespräch ohne Skript – es kommt anders als geübt.'
-                      : 'Braucht einen eigenen API-Key (Einstellungen → KI-Bewertung).'}
-                  </div>
-                  {aiReady && !SPEECH_INPUT_SUPPORTED && (
-                    <div style={{ fontSize: 11, color: C.textMuted }}>Ohne Spracheingabe: Antworten werden getippt.</div>
-                  )}
-                </div>
-                <span style={{ fontSize: 15, color: C.textMuted }}>{talkDone ? '✓' : aiReady ? '›' : '🔑'}</span>
-              </button>
-            )}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
 // Grammatik im Gespräch üben: Ein lockeres Small-Talk-Gespräch, das genau EINE
 // Struktur immer wieder provoziert. Regeln kann man lesen und ankreuzen – sie im
 // Sprechen zu treffen ist etwas anderes, und genau das fehlte zwischen
@@ -800,7 +692,7 @@ function GrammarTalkHub({ onClose }) {
       </p>
       {!aiReady && (
         <div style={{ background: `${C.shu}0E`, border: `1px solid ${C.shu}33`, borderRadius: 12, padding: '12px 14px', marginBottom: 14, fontSize: 13, color: C.sumi, lineHeight: 1.6 }}>
-          🔑 Dafür braucht es einen eigenen API-Key (Einstellungen → KI-Gesprächspartner).
+          🔑 Dafür braucht es einen eigenen API-Key (Einstellungen → Gespräch & KI).
         </div>
       )}
       {!learned.length && (
@@ -824,13 +716,239 @@ function GrammarTalkHub({ onClose }) {
   )
 }
 
+// ─── Menü: drei Gruppen statt 9 gleichrangiger Kacheln ───────────────────────
+
+// Gruppen-Überschrift im Menü.
+function GroupHead({ children, sub }) {
+  return (
+    <div style={{ margin: '20px 0 10px' }}>
+      <div style={{ fontSize: 11, color: C.shu, fontWeight: 700, letterSpacing: 1 }}>{children}</div>
+      {sub && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>{sub}</div>}
+    </div>
+  )
+}
+
+// Kachel für eine Übung in den Werkzeugen.
+function ToolTile({ icon, title, sub, color, onClick, testId }) {
+  return (
+    <button onClick={onClick} data-mode={testId}
+      style={{
+        background: '#fff', border: `2px solid ${color}20`,
+        borderRadius: 12, padding: '12px 12px', textAlign: 'left', cursor: 'pointer',
+      }}>
+      <div style={{ fontSize: 22, marginBottom: 4 }}>{icon}</div>
+      <div style={{ fontWeight: 600, fontSize: 14, color: C.sumi, marginBottom: 2 }}>{title}</div>
+      <div style={{ fontSize: 11, color: C.textMuted }}>{sub}</div>
+    </button>
+  )
+}
+
+// „Wiederholen“: EIN Knopf, dieselbe gedeckelte Sitzung wie im Heute-Kopf der Reise.
+// Die Zahl ist der Rest des Tagesumfangs (reviewSummary) – die Fällig-Gesamtzahl steht
+// bewusst nicht hier (nur im Label des Heute-Kopfs).
+function ReviewGroup({ summary, onStart }) {
+  const { due, today, limit } = summary
+  if (today > 0) {
+    return (
+      <button data-testid="review-start" onClick={() => onStart('review')} className="tabi-press" style={{
+        width: '100%', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left',
+        background: C.shu, border: 'none', borderRadius: 14, color: '#fff',
+        padding: '16px 18px', cursor: 'pointer',
+        boxShadow: '0 2px 5px rgba(218,74,56,0.30), 0 8px 18px -10px rgba(218,74,56,0.5)',
+      }}>
+        <span style={{ fontSize: 26 }}>🗂</span>
+        <span style={{ flex: 1 }}>
+          <span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Wiederholen · {cardCount(today)}</span>
+          <span style={{ display: 'block', fontSize: 12, opacity: 0.9 }}>Die wichtigsten zuerst – dein Pensum für heute</span>
+        </span>
+        <span style={{ fontSize: 20 }}>›</span>
+      </button>
+    )
+  }
+  return (
+    <Card style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <span style={{ fontSize: 26 }}>✅</span>
+      <span style={{ flex: 1 }}>
+        <span style={{ display: 'block', fontWeight: 600, fontSize: 14, color: C.sumi }}>{due > 0 ? 'Für heute geschafft' : 'Alles erledigt'}</span>
+        <span style={{ display: 'block', fontSize: 12, color: C.textMuted }}>
+          {due > 0 ? `Dein Tagesumfang (${limit} Karten) ist erledigt.` : 'Aktuell ist nichts zur Wiederholung fällig.'}
+        </span>
+      </span>
+      {due > 0 && (
+        <button data-testid="review-more" onClick={() => onStart('reviewMore')} style={{ background: 'none', border: `1px solid ${C.washiDark}`, borderRadius: 999, padding: '8px 12px', minHeight: 36, fontSize: 12, color: C.indigo, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+          {moreCount(Math.min(due, MORE_CARDS))}
+        </button>
+      )}
+    </Card>
+  )
+}
+
+// Eine Szene mit ihren Stufen: „Szene spielen“ (skriptiert) und – sobald die Szene
+// gemeistert ist (talkGate) – „Frei sprechen“ (nur mit eigenem API-Key).
+function SceneRow({ scene, aiReady, onPlay, onTalk }) {
+  const { node, done, talk, talkOpen, talkDone } = scene
+  return (
+    <div data-scene={scene.id} style={{
+      background: '#fff', border: `2px solid ${done ? `${C.matcha}55` : C.washiDark}`, borderRadius: 12,
+      padding: '12px 14px', marginBottom: 8, boxShadow: '0 1px 3px rgba(33,31,27,0.06)',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <Emoji name={node.emoji} size={34} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: 15, color: C.sumi }}>
+            {node.title}{node.review && <span style={{ fontWeight: 400, fontSize: 11, color: C.textMuted }}> · Mix</span>}
+            {done && <span style={{ fontSize: 12, color: C.matcha, marginLeft: 6 }}>✓</span>}
+          </div>
+          <div style={{ fontSize: 12, color: C.textMuted }}>{node.goal}</div>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+        <button data-action="play" onClick={onPlay}
+          style={{ flex: 1, minWidth: 120, minHeight: 40, borderRadius: 10, border: `1.5px solid ${C.indigo}55`, background: `${C.indigo}0B`, color: C.indigo, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
+          ▶ Szene spielen
+        </button>
+        {talkOpen && (
+          <button data-action="talk" onClick={() => aiReady && onTalk(talk)} disabled={!aiReady}
+            title={aiReady ? undefined : 'Braucht einen eigenen API-Key (Einstellungen → Gespräch & KI).'}
+            style={{ flex: 1, minWidth: 120, minHeight: 40, borderRadius: 10, border: `1.5px dashed ${talkDone ? `${C.matcha}88` : aiReady ? `${C.indigo}55` : C.washiDark}`, background: '#fff', color: aiReady ? C.indigo : C.textMuted, fontWeight: 600, fontSize: 13, cursor: aiReady ? 'pointer' : 'default', opacity: aiReady ? 1 : 0.7 }}>
+            {aiReady ? '🗣' : '🔑'} Frei sprechen{talkDone ? ' ✓' : ''}
+          </button>
+        )}
+      </div>
+      {talkOpen && aiReady && !SPEECH_INPUT_SUPPORTED && (
+        <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>Ohne Spracheingabe: Antworten werden getippt.</div>
+      )}
+    </div>
+  )
+}
+
+// „Situationen“: die Szenen nach Welt, freigeschaltet nach denselben Pfadzuständen
+// wie die Reise (lib/situations.js). Gesperrte Szenen haben keinen Knopf.
+function SituationsGroup({ worlds, aiReady, grammarDone, onPlay, onTalk, onGrammarTalk }) {
+  const shown = worlds.filter(w => w.scenes.some(s => s.playable))
+  const lockedLater = worlds.filter(w => !w.scenes.some(s => s.playable)).reduce((a, w) => a + w.scenes.length, 0)
+  return (
+    <div data-testid="group-situations">
+      {shown.length === 0 && (
+        <p style={{ fontSize: 13, color: C.textMuted, margin: '0 0 10px' }}>Deine erste Szene wartet auf der Reise 旅.</p>
+      )}
+      {/* Der Key-Hinweis steht EINMAL über der Liste statt unter jeder Szene. */}
+      {shown.length > 0 && !aiReady && (
+        <p style={{ fontSize: 12, color: C.textMuted, margin: '0 0 10px' }}>🔑 „Frei sprechen“ braucht einen eigenen API-Key (Einstellungen → Gespräch & KI).</p>
+      )}
+      {shown.map(w => (
+        <div key={w.world} style={{ marginBottom: 8 }}>
+          <div style={{ fontSize: 14, fontFamily: JP, color: C.sumi }}>{w.world}</div>
+          <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 6 }}>{w.sub}</div>
+          {w.scenes.map(s => s.playable ? (
+            <SceneRow key={s.id} scene={s} aiReady={aiReady} onPlay={() => onPlay(s.id)} onTalk={onTalk} />
+          ) : (
+            <div key={s.id} data-scene={s.id} data-locked="true"
+              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', marginBottom: 8, borderRadius: 12, border: `1px dashed ${C.washiDark}`, color: C.textMuted, fontSize: 13 }}>
+              <span>🔒</span>
+              <span style={{ flex: 1 }}>{s.node.title}</span>
+              <span style={{ fontSize: 11 }}>kommt auf der Reise</span>
+            </div>
+          ))}
+        </div>
+      ))}
+      {lockedLater > 0 && (
+        <p style={{ fontSize: 12, color: C.textMuted, margin: '0 0 10px' }}>
+          {lockedLater === 1 ? 'Eine weitere Szene kommt' : `${lockedLater} weitere Szenen kommen`} auf der Reise.
+        </p>
+      )}
+      <button data-mode="grammatiksprechen" onClick={onGrammarTalk}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left',
+          background: '#fff', border: `2px solid #7B3FA020`, borderRadius: 12, padding: '12px 14px', cursor: 'pointer' }}>
+        <span style={{ fontSize: 24 }}>🗣</span>
+        <span style={{ flex: 1 }}>
+          <span style={{ display: 'block', fontWeight: 600, fontSize: 14, color: C.sumi }}>Grammatik sprechen</span>
+          <span style={{ display: 'block', fontSize: 11, color: C.textMuted }}>
+            Eine Struktur im Gespräch · {grammarDone} {grammarDone === 1 ? 'Thema' : 'Themen'}{aiReady ? '' : ' · 🔑 API-Key nötig'}
+          </span>
+        </span>
+        <span style={{ fontSize: 18, color: C.textMuted }}>›</span>
+      </button>
+    </div>
+  )
+}
+
+// „Werkzeuge“: eingeklappt. Automatisch aufgeklappt nur, solange die gelernten Kana
+// noch wackeln (lib/weakKana.js). Gemischt und Fleiß sind keine eigenen Hauptmodi
+// mehr, bleiben aber hier erreichbar.
+function ToolsGroup({ open, auto, weak, onToggle, onMode }) {
+  return (
+    <div data-testid="group-tools">
+      <button onClick={onToggle} aria-expanded={open}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', background: 'none', border: `1px solid ${C.washiDark}`, borderRadius: 12, padding: '10px 14px', minHeight: 44, cursor: 'pointer' }}>
+        <span style={{ fontSize: 20 }}>🧰</span>
+        <span style={{ flex: 1 }}>
+          <span style={{ display: 'block', fontWeight: 600, fontSize: 14, color: C.sumi }}>Werkzeuge</span>
+          <span style={{ display: 'block', fontSize: 11, color: C.textMuted }}>Satzbau · Schrift auffrischen · freies Training</span>
+        </span>
+        <span style={{ fontSize: 14, color: C.textMuted }}>{open ? '▾' : '▸'}</span>
+      </button>
+      {open && (
+        <div style={{ marginTop: 10 }}>
+          {auto && weak.isWeak && (
+            <p style={{ fontSize: 12, color: C.textMuted, margin: '0 0 10px' }}>
+              Aufgeklappt, weil noch {weak.weak} von {weak.learned} Kana wackeln – ein paar Runden Schrift lohnen sich.
+            </p>
+          )}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <ToolTile testId="satzbau" icon="🧩" title="Satzbau" sub="Wörter sortieren" color="#7B3FA0" onClick={() => onMode('satzbau')} />
+          </div>
+          <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 700, letterSpacing: 1, margin: '14px 0 8px' }}>SCHRIFT AUFFRISCHEN</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+            <ToolTile testId="erkennen" icon="👁" title="Erkennen" sub="Zeichen → Lesung" color={C.indigo} onClick={() => onMode('erkennen')} />
+            <ToolTile testId="hoeren" icon="👂" title="Hören" sub="Was hörst du?" color={C.matcha} onClick={() => onMode('hoeren')} />
+            <ToolTile testId="tippen" icon="⌨️" title="Tippen" sub="Kana → Lesung" color="#8B6914" onClick={() => onMode('tippen')} />
+          </div>
+          <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 700, letterSpacing: 1, margin: '14px 0 8px' }}>FREIES TRAINING</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <ToolTile testId="mix" icon="🎲" title="Gemischt üben" sub="Alle Übungsarten" color={C.indigo} onClick={() => onMode('mix')} />
+            <ToolTile testId="fleiss" icon="🔥" title="Fleiß-Übung" sub="Alle Karten, jederzeit" color="#C2410C" onClick={() => onMode('fleiss')} />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function UebenScreen({ initialMode, onConsumeInitial, onJourney }) {
-  const { progress, settings } = useContext(ProgressCtx)
+  const { progress, settings, completeDialog, completeTalk } = useContext(ProgressCtx)
+  // WICHTIG: Alle Hooks stehen VOR dem ersten frühen return (Übungen weiter unten).
   const [mode, setMode] = useState(initialMode || null)
-  // einmaligen Deep-Link (z. B. „Wiederholen" aus Reise/Fortschritt) verbrauchen
+  const [scene, setScene] = useState(null)        // laufende Szene (ID) aus „Situationen“
+  const [talk, setTalk] = useState(null)          // laufendes freies Gespräch
+  const [toolsOpen, setToolsOpen] = useState(null) // null = automatisch (schwache Kana)
+  // einmaligen Deep-Link (z. B. „Wiederholen" aus dem Heute-Kopf) verbrauchen
   useEffect(() => { if (initialMode) onConsumeInitial?.() }, [])
 
   const close = () => setMode(null)
+  // Freie Gespräche brauchen einen eigenen Anthropic-Key (der Gesprächspartner wird
+  // live erzeugt). Ohne Key wird die Stufe erklärt statt versteckt.
+  const aiReady = hasApiKey()
+
+  // ─ Situationen: dieselben Abschluss-Regeln wie auf der Reise ─
+  // XP und completeTalk nur beim ersten Mal (TalkPlay ruft onComplete nur ohne alreadyDone).
+  if (talk) {
+    return <TalkPlay talk={talk} alreadyDone={(progress.completedTalks || []).includes(talk.id)}
+      onComplete={() => completeTalk(talk.id, XP_PER_TALK)}
+      onClose={() => setTalk(null)} />
+  }
+  if (scene) {
+    const node = DIALOGS.find(n => n.id === scene)
+    // Ist das freie Gespräch zu dieser Szene spielbar, bietet der Abschluss es als
+    // nächste Stufe an. completeDialog (samt XP) nur beim Erstabschluss: DialogPlay
+    // ruft onComplete nur ohne alreadyDone.
+    const follow = talkForScene(scene)
+    return <DialogPlay node={node} alreadyDone={(progress.completedDialogs || []).includes(scene)}
+      onComplete={() => completeDialog(scene, XP_PER_DIALOG)}
+      onFreeTalk={follow && aiReady ? () => { setScene(null); setTalk(follow) } : undefined}
+      onClose={() => setScene(null)} />
+  }
+
   // 'review' ist die eine Wiederholung; 'srs' bleibt als alter Name gültig.
   if (mode === 'review' || mode === 'srs') return <SRSQuiz onClose={close} onJourney={onJourney} />
   // „N weitere“ von der Fertig-Karte: gleiche Sitzung, aber gleich mit Nachschub.
@@ -842,85 +960,37 @@ export default function UebenScreen({ initialMode, onConsumeInitial, onJourney }
   if (mode === 'erkennen' || mode === 'hoeren') return <PracticeQuiz mode={mode} onClose={close} />
   if (mode === 'tippen') return <TypeQuiz onClose={close} />
   if (mode === 'satzbau') return <SentenceQuiz onClose={close} />
-  if (mode === 'konversation') return <DialogHub onClose={close} />
   if (mode === 'grammatiksprechen') return <GrammarTalkHub onClose={close} />
 
-  const { due, today, limit } = reviewSummary(progress, settings)
-  const dialogsDone = (progress.completedDialogs || []).length
+  const summary = reviewSummary(progress, settings)
+  const worlds = situationWorlds(progress)
+  const weak = weakKanaInfo(progress)
   const grammarDone = (progress.completedGrammar || []).length
-
-  // Wiederholen-Banner: startet dieselbe Sitzung wie jeder andere Wiederholen-Knopf
-  // der App. Die Zahl ist der Rest des Tagesumfangs (reviewSummary), nicht der
-  // ganze Fällig-Berg – die wichtigsten Karten kommen zuerst.
-  const dueBanner = today > 0 ? (
-    <button onClick={() => setMode('review')} style={{
-      width: '100%', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left',
-      background: `${C.shu}12`, border: `2px solid ${C.shu}40`, borderRadius: 14,
-      padding: '14px 16px', marginBottom: 16, cursor: 'pointer',
-    }}>
-      <span style={{ fontSize: 26 }}>🎯</span>
-      <span style={{ flex: 1 }}>
-        <span style={{ display: 'block', fontWeight: 700, fontSize: 15, color: C.shu }}>Wiederholen · {cardCount(today)}</span>
-        <span style={{ display: 'block', fontSize: 12, color: C.textMuted }}>
-          {due > today ? `Die wichtigsten zuerst – ${due} sind insgesamt fällig` : 'Jetzt wiederholen, bevor sie aus dem Kopf rutschen'}
-        </span>
-      </span>
-      <span style={{ fontSize: 18, color: C.shu }}>›</span>
-    </button>
-  ) : (
-    <Card style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-      <span style={{ fontSize: 26 }}>✅</span>
-      <span style={{ flex: 1 }}>
-        <span style={{ display: 'block', fontWeight: 600, fontSize: 14, color: C.sumi }}>{due > 0 ? 'Für heute geschafft' : 'Alles erledigt'}</span>
-        <span style={{ display: 'block', fontSize: 12, color: C.textMuted }}>
-          {due > 0 ? `Dein Tagesumfang (${limit} Karten) ist erledigt.` : 'Aktuell ist nichts zur Wiederholung fällig'}
-        </span>
-      </span>
-      {due > 0 && (
-        <button onClick={() => setMode('reviewMore')} style={{ background: 'none', border: `1px solid ${C.washiDark}`, borderRadius: 999, padding: '6px 12px', fontSize: 12, color: C.indigo, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-          {Math.min(due, MORE_CARDS)} weitere
-        </button>
-      )}
-    </Card>
-  )
-
-  const exercises = [
-    { id: 'review', icon: '🗂', title: 'Wiederholen', sub: today > 0 ? `${cardCount(today)} für heute` : 'Für heute erledigt', color: C.shu },
-    { id: 'fleiss', icon: '🔥', title: 'Fleiß-Übung', sub: 'Alle Karten, jederzeit', color: '#C2410C' },
-    { id: 'mix', icon: '🎲', title: 'Gemischt üben', sub: 'Freies Training, alle Übungsarten', color: C.indigo },
-    { id: 'erkennen', icon: '👁', title: 'Erkennen', sub: 'Zeichen → Lesung', color: C.indigo },
-    { id: 'hoeren', icon: '👂', title: 'Hören', sub: 'Was hast du gehört?', color: C.matcha },
-    { id: 'tippen', icon: '⌨️', title: 'Tippen', sub: 'Kana per Tastatur', color: '#8B6914' },
-    { id: 'satzbau', icon: '🧩', title: 'Satzbau', sub: 'Wörter sortieren', color: '#7B3FA0' },
-    { id: 'konversation', icon: '💬', title: 'Rollenspiel', sub: `Gesprächspfad · ${dialogsDone}/${DIALOGS.filter(n => !n.section).length}`, color: '#1A7A6E' },
-    { id: 'grammatiksprechen', icon: '🗣', title: 'Grammatik sprechen', sub: `Eine Struktur im Gespräch · ${grammarDone} Themen`, color: '#7B3FA0' },
-  ]
+  const toolsAuto = toolsOpen === null
+  const openTools = toolsAuto ? weak.isWeak : toolsOpen
 
   return (
     <div style={{ padding: '16px 16px 0' }}>
       <h2 style={{ fontSize: 20, fontFamily: JP, color: C.indigo, marginBottom: 4 }}>
-        Üben
+        練習 Üben
       </h2>
-      <p style={{ fontSize: 13, color: C.textMuted, marginBottom: 16 }}>
-        Dein roter Faden ist die Reise 旅 – hier festigst du frei, was du dort gelernt hast.
+      <p style={{ fontSize: 13, color: C.textMuted, margin: 0 }}>
+        Festigen, was du auf der Reise 旅 gelernt hast.
       </p>
 
-      {dueBanner}
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        {exercises.map(e => (
-          <button key={e.id} onClick={() => setMode(e.id)}
-            style={{
-              background: '#fff', border: `2px solid ${e.color}20`,
-              borderRadius: 12, padding: '14px 12px', textAlign: 'left',
-              cursor: 'pointer',
-            }}>
-            <div style={{ fontSize: 24, marginBottom: 6 }}>{e.icon}</div>
-            <div style={{ fontWeight: 600, fontSize: 14, color: C.sumi, marginBottom: 2 }}>{e.title}</div>
-            <div style={{ fontSize: 11, color: C.textMuted }}>{e.sub}</div>
-          </button>
-        ))}
+      <GroupHead>WIEDERHOLEN</GroupHead>
+      <div data-testid="group-review">
+        <ReviewGroup summary={summary} onStart={setMode} />
       </div>
+
+      <GroupHead sub="Erlebte Szenen nachspielen und frei sprechen">SITUATIONEN</GroupHead>
+      <SituationsGroup worlds={worlds} aiReady={aiReady} grammarDone={grammarDone}
+        onPlay={setScene} onTalk={setTalk} onGrammarTalk={() => setMode('grammatiksprechen')} />
+
+      {/* Werkzeuge: der Aufklapp-Knopf ist zugleich die Überschrift. */}
+      <div style={{ height: 20 }} />
+      <ToolsGroup open={openTools} auto={toolsAuto} weak={weak}
+        onToggle={() => setToolsOpen(!openTools)} onMode={setMode} />
     </div>
   )
 }

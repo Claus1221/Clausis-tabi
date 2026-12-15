@@ -55,15 +55,11 @@ describe('TodayBar', () => {
 })
 
 describe('TodayInfo', () => {
-  it('Geschichte, erledigte Stationen und aktive Tage', () => {
-    const html = clean(renderToString(<TodayInfo doneCount={12} total={100} activeWeek={3} onStory={() => {}} />))
+  it('Geschichte und erledigte Stationen, aber keine aktiven Tage (die stehen nur in der Statistik)', () => {
+    const html = clean(renderToString(<TodayInfo doneCount={12} total={100} onStory={() => {}} />))
     expect(html).toContain('📖 Deine Geschichte')
     expect(html).toContain('12 / 100 Stationen erledigt')
-    expect(html).toContain('3/7 Tage diese Woche')
-    expect(html).not.toContain('gemeistert')
-  })
-  it('ohne Wochenzahl (Wiedereinstieg) keine Tage-Angabe', () => {
-    const html = clean(renderToString(<TodayInfo doneCount={0} total={100} activeWeek={null} onStory={() => {}} />))
     expect(html).not.toContain('Tage diese Woche')
+    expect(html).not.toContain('gemeistert')
   })
 })

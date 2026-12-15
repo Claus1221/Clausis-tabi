@@ -1,6 +1,6 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { useAuth } from './AuthGate.jsx'
-import { useProgress, computeStats, getSettings, localDate } from './useProgress.js'
+import { useProgress, getSettings, localDate } from './useProgress.js'
 import { ProgressCtx } from './state/ProgressContext.js'
 import { C, JP } from './theme.js'
 import { TabBar } from './components/ui.jsx'
@@ -8,12 +8,12 @@ import { completedKanaList } from './lib/kanaStats.js'
 import { learnedWordKanji } from './data/words.js'
 import { comebackState } from './lib/comeback.js'
 
-// Die fuenf Screens werden lazy geladen → jeder Tab ist ein eigener Code-Chunk
-// (kleinerer Erst-Download, schnellerer Start). Aufbau-Doku: ARCHITECTURE.md.
+// Die drei Tab-Screens und die Einstellungen werden lazy geladen → jeder ist ein
+// eigener Code-Chunk (kleinerer Erst-Download, schnellerer Start). Aufbau-Doku:
+// ARCHITECTURE.md. Tabs: 旅 Reise · 練習 Üben · 帳 Mein Japanisch (components/ui.jsx: JA_TABS).
 const ReiseScreen = lazy(() => import('./screens/reise.jsx'))
-const LernenScreen = lazy(() => import('./screens/lernen.jsx'))
 const UebenScreen = lazy(() => import('./screens/ueben.jsx'))
-const FortschrittScreen = lazy(() => import('./screens/fortschritt.jsx'))
+const MeinJapanischScreen = lazy(() => import('./screens/meinjapanisch.jsx'))
 const SettingsScreen = lazy(() => import('./screens/settings.jsx'))
 
 function ScreenFallback() {
@@ -24,9 +24,8 @@ export default function TabiApp() {
   const [tab, setTab] = useState('reise')
   const [prevTab, setPrevTab] = useState('reise')   // Rücksprung aus den Einstellungen
   const [uebenMode, setUebenMode] = useState(null)  // gewünschter Übungsmodus beim Tab-Wechsel
-  const { user, logout, recheckAccess } = useAuth()
+  const { user, recheckAccess } = useAuth()
   const { progress, loading, saveError, awardXp, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, addPhrase, reviewCard, scheduleNew, saveNote, saveSettings, bumpChapterStars, startComeback, finishComeback, saveQuickTest, markComebackStep, reset } = useProgress(user?.uid, 'ja', { onDenied: recheckAccess })
-  const { level } = computeStats(progress)
   const settings = getSettings(progress)
 
   // Neu gelernte Kana/Wörter in den Wiederholungsplan einplanen (und bereits
@@ -46,7 +45,7 @@ export default function TabiApp() {
   }, [progress.xpByDate, progress.lastActive, progress.comebackAt])
 
   // Die eine Wiederholung lebt an einem Ort (Üben). Jeder Wiederholen-Knopf der
-  // App (Reise, Fortschritt, Üben) startet dieselbe gedeckelte, priorisierte
+  // App (Heute-Kopf der Reise, Üben) startet dieselbe gedeckelte, priorisierte
   // Sitzung (lib/reviewPlan.js). settings.standardReview wird nicht mehr gelesen.
   // mode 'comeback' = die Auffrischungs-Karten des Willkommens-Ablaufs.
   const startReview = (mode = 'review') => { setUebenMode(mode); setTab('ueben') }
@@ -56,9 +55,8 @@ export default function TabiApp() {
 
   const screens = {
     reise: <ReiseScreen onReview={() => startReview()} onComebackCards={() => startReview('comeback')} />,
-    lernen: <LernenScreen />,
     ueben: <UebenScreen initialMode={uebenMode} onConsumeInitial={() => setUebenMode(null)} onJourney={() => setTab('reise')} />,
-    fortschritt: <FortschrittScreen onReview={() => startReview()} />,
+    meinjapanisch: <MeinJapanischScreen />,
     einstellungen: <SettingsScreen onClose={() => setTab(prevTab)} />,
   }
 
@@ -88,28 +86,18 @@ export default function TabiApp() {
           <div style={{ fontSize: 18, fontWeight: 700, fontFamily: JP, color: C.sumi, lineHeight: 1, letterSpacing: 0.4 }}>Tabi</div>
           <div style={{ fontSize: 10, color: C.textMuted, lineHeight: 1.3, marginTop: 3, letterSpacing: 0.3 }}>旅 · Japanisch für Reisende</div>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: `${C.shu}14`, border: `1px solid ${C.shu}33`, borderRadius: 999, padding: '3px 10px 3px 8px', fontSize: 12, color: C.shu, fontWeight: 700 }}>
-            <span style={{ width: 5, height: 5, borderRadius: 99, background: C.shu, display: 'inline-block' }} />
-            Level {level}
-          </div>
-          <button onClick={openSettings} title="Einstellungen" aria-label="Einstellungen"
-            style={{
-              background: tab === 'einstellungen' ? `${C.indigo}12` : 'none',
-              border: `1px solid ${C.washiDark}`, borderRadius: 999,
-              width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 14, color: tab === 'einstellungen' ? C.indigo : C.textMuted, cursor: 'pointer', lineHeight: 1,
-            }}>
-            ⚙
-          </button>
-          <button onClick={logout} title={`Abmelden (${user?.email || ''})`}
-            style={{
-              background: 'none', border: `1px solid ${C.washiDark}`, borderRadius: 999,
-              padding: '4px 11px', fontSize: 12, color: C.textMuted, cursor: 'pointer',
-            }}>
-            Abmelden
-          </button>
-        </div>
+        {/* Rechts nur noch ⚙: Level steht in „Mein Japanisch → Statistik“, Abmelden
+            unter Einstellungen → Konto. 40 px Tippfläche (der Kopf wächst nur um 6 px). */}
+        <button onClick={openSettings} title="Einstellungen" aria-label="Einstellungen"
+          style={{
+            marginLeft: 'auto',
+            background: tab === 'einstellungen' ? `${C.indigo}12` : 'none',
+            border: `1px solid ${C.washiDark}`, borderRadius: 999,
+            width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 18, color: tab === 'einstellungen' ? C.indigo : C.textMuted, cursor: 'pointer', lineHeight: 1,
+          }}>
+          ⚙
+        </button>
       </div>
 
       {/* Speicherfehler-Banner: echte Schreibfehler (nicht bloß offline, das fängt

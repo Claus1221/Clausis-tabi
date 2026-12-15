@@ -396,7 +396,7 @@ export function BlockCourse({ block, onComplete, onClose }) {
 }
 
 // BlockPath/GrammarPath (parallele Lernpfade) entfernt — Fortschritt läuft über
-// die Reise; „Lernen" ist jetzt eine reine Nachschlage-Bibliothek (s. u.).
+// die Reise; nachgeschlagen wird in „Mein Japanisch → Nachschlagen“.
 
 // Eine Anwendungs-Übung: Lücke füllen, Lösung wählen, Erklärung sehen.
 function GrammarExercise({ ex, idx, total, onNext, isLast }) {
