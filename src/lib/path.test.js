@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isNodeDone, furthestDoneIndex, nextOpenIndex, stationStates, layoutMap, goalStars, etappeProgress, isWaivedNode, requiredTally, LAYOUT, PLAYABLE_STATES } from './path.js'
+import { isNodeDone, furthestDoneIndex, nextOpenIndex, stationStates, layoutMap, goalStars, etappeProgress, isWaivedNode, requiredTally, LAYOUT, PLAYABLE_STATES, nodeSize, pathNodeMeta, collapsibleWorlds, fogStartIndex, formatStars, mapStates } from './path.js'
 
 // Kleine, künstliche Pfade: die Regeln sollen unabhängig vom echten Inhalt gelten.
 const W1 = { world: 'Eins', sub: 'a', theme: 'country' }
@@ -120,13 +120,25 @@ describe('layoutMap', () => {
     expect(m.laid[0].state).toBe('current')
     expect(m.headers.map(h => h.world)).toEqual(['Eins', 'Zwei'])
   })
-  it('Zickzack um die Mitte, gleichmäßiger Abstand', () => {
-    const { R, AMP, CENTER, GAP, TOP, HEADER_H } = LAYOUT
+  it('Zickzack um die Mitte, Abstand je Knotengröße', () => {
+    const { SIZES, AMP, CENTER, TOP, HEADER_H } = LAYOUT
+    const S = SIZES.small, M = SIZES.milestone, Mid = SIZES.mid
     expect(m.laid.slice(0, 4).map(n => n.x)).toEqual([CENTER, CENTER + AMP, CENTER, CENTER - AMP])
-    expect(m.laid[0].y).toBe(TOP + HEADER_H + R)
-    expect(m.laid[1].y - m.laid[0].y).toBe(2 * R + GAP)
+    expect(m.laid.map(n => n.size)).toEqual(['small', 'small', 'milestone', 'mid', 'milestone', 'milestone', 'milestone'])
+    expect(m.laid[0].R).toBe(S.R)
+    expect(m.laid[0].y).toBe(TOP + HEADER_H + S.R)
+    // Kana → Kana: zwei kleine Punkte
+    expect(m.laid[1].y - m.laid[0].y).toBe(2 * S.R + S.GAP)
+    // Kana → Kapitel: unterer Rand des Punkts + Abstand + Radius des Meilensteins
+    expect(m.laid[2].y - m.laid[1].y).toBe(S.R + S.GAP + M.R)
     // Überschrift dazwischen schiebt um HEADER_H weiter
-    expect(m.laid[3].y - m.laid[2].y).toBe(2 * R + GAP + HEADER_H)
+    expect(m.laid[3].y - m.laid[2].y).toBe(M.R + M.GAP + HEADER_H + Mid.R)
+  })
+  it('Höhe: Summe der Knotenhöhen + Überschriften + Ränder', () => {
+    const { SIZES, TOP, HEADER_H, TAIL } = LAYOUT
+    const slot = s => 2 * SIZES[s].R + SIZES[s].GAP
+    const expected = TOP + 2 * HEADER_H + 2 * slot('small') + slot('mid') + 4 * slot('milestone') + TAIL
+    expect(m.trackH).toBe(expected)
   })
   it('Bänder lückenlos, je Welt mit ihrem theme; trackH mit Rand', () => {
     expect(m.bands.map(b => b.theme)).toEqual(['country', 'city'])
@@ -196,5 +208,115 @@ describe('catchUp: erlassene Nachhol-Station', () => {
     expect(s[2]).toBe('current')
     expect(s[4]).toBe('locked')
     expect(requiredTally(P2, p)).toEqual({ done: 1, total: 5 })
+  })
+})
+
+// ─── Stufe 9: Karte – Größen, Labels, Einklappen, Nebel ──────────────────────
+describe('nodeSize / pathNodeMeta', () => {
+  it('drei Größen: Meilenstein, mittel, klein', () => {
+    expect(['chapter', 'dialog', 'goal'].map(type => nodeSize({ type }))).toEqual(['milestone', 'milestone', 'milestone'])
+    expect(['word', 'grammar'].map(type => nodeSize({ type }))).toEqual(['mid', 'mid'])
+    expect(['kana', 'talk'].map(type => nodeSize({ type }))).toEqual(['small', 'small'])
+  })
+  it('Meilensteine mit eigenem Emoji, Grammatik mit deutschem Kurzlabel', () => {
+    expect(pathNodeMeta({ type: 'chapter', id: 'c1' })).toMatchObject({ size: 'milestone', emoji: 'airplane', label: 'Ankunft in Japan' })
+    expect(pathNodeMeta({ type: 'dialog', id: 'd2' })).toMatchObject({ size: 'milestone', emoji: 'taxi' })
+    expect(pathNodeMeta({ type: 'goal', id: 'fuji' })).toMatchObject({ size: 'milestone', emoji: 'fuji', label: 'Gipfel' })
+    const g25 = pathNodeMeta({ type: 'grammar', id: 'g25' })
+    expect(g25).toMatchObject({ size: 'mid', shortLabel: 'ich möchte …', face: 'たい' })
+    expect(g25.label).toContain('たいです') // voller Titel bleibt für Sheet und „Weiter: …“
+    expect(pathNodeMeta({ type: 'grammar', id: 'g1' })).toMatchObject({ face: 'は', shortLabel: 'は – Thema' })
+    expect(pathNodeMeta({ type: 'word', id: 'wb1' })).toMatchObject({ size: 'mid', shortLabel: 'Natur' })
+    expect(pathNodeMeta({ type: 'kana', id: 'h1' })).toMatchObject({ size: 'small', face: 'あ', emoji: null })
+    // Wiederholungs-Szene: nicht ⭐ (steht auf der Karte für Sterne)
+    expect(pathNodeMeta({ type: 'dialog', id: 'dr1' }).emoji).toBe('books')
+  })
+})
+
+describe('collapsibleWorlds / layoutMap mit eingeklappten Welten', () => {
+  const W = (name) => ({ world: name })
+  const path = [
+    W('A'), k('h1'), c('c1'), { type: 'talk', id: 't-d1', optional: true },
+    W('B'), k('h2'), c('c2'),
+    W('C'), k('h3'), c('c3'),
+    W('D'), k('h4'), c('c4'),
+    W('E'), k('h5'), c('c5'),
+  ]
+  const p = { completedLessons: ['h1', 'h2', 'h3', 'h4'], completedChapters: ['c1', 'c2', 'c3'] }
+  const states = stationStates(path, p) // current = c4 (Welt D)
+  it('erledigte Welten vor der vorletzten; aktuelle Welt und die davor bleiben offen', () => {
+    expect(states[path.findIndex(n => n.id === 'c4')]).toBe('current')
+    // A (offenes optionales Gespräch hindert nicht) und B; C = direkt vor D bleibt offen
+    expect([...collapsibleWorlds(path, states, p)]).toEqual([0, 4])
+  })
+  it('eine nachholbare (open) Pflicht-Station hält die Welt offen', () => {
+    const p2 = { ...p, completedLessons: ['h2', 'h3', 'h4'] } // h1 fehlt, liegt vor dem Stand → open
+    const s2 = stationStates(path, p2)
+    expect(s2[1]).toBe('open')
+    expect([...collapsibleWorlds(path, s2, p2)]).toEqual([4])
+  })
+  it('alles erledigt: die letzten beiden Welten bleiben offen', () => {
+    const all = { completedLessons: ['h1', 'h2', 'h3', 'h4', 'h5'], completedChapters: ['c1', 'c2', 'c3', 'c4', 'c5'] }
+    expect([...collapsibleWorlds(path, stationStates(path, all), all)]).toEqual([0, 4, 7])
+  })
+  it('Anfänger: nichts eingeklappt', () => {
+    expect(collapsibleWorlds(path, stationStates(path, {}), {}).size).toBe(0)
+  })
+  it('eingeklappt: Höhe sinkt, Stationen der Welt fehlen, Bänder bleiben lückenlos', () => {
+    const open = layoutMap(path, states)
+    const collapsed = collapsibleWorlds(path, states, p)
+    const m = layoutMap(path, states, { collapsed })
+    expect(m.trackH).toBeLessThan(open.trackH)
+    expect(m.laid.map(n => n.node.id)).toEqual(['h3', 'c3', 'h4', 'c4', 'h5', 'c5'])
+    expect(m.headers.map(h => h.collapsed)).toEqual([true, true, false, false, false])
+    expect(m.headers[1].y - m.headers[0].y).toBe(LAYOUT.COLLAPSED_H)
+    expect(m.bands.map(b => b.bottom - b.top).slice(0, 2)).toEqual([LAYOUT.COLLAPSED_H, LAYOUT.COLLAPSED_H])
+    for (let i = 1; i < m.bands.length; i++) expect(m.bands[i].top).toBe(m.bands[i - 1].bottom)
+    expect(m.trackH).toBe(m.bands.at(-1).bottom + LAYOUT.TAIL)
+    // aktuelle Station liegt nie in einer eingeklappten Welt
+    expect(m.laid.some(n => n.state === 'current')).toBe(true)
+  })
+  it('das Ziel bleibt in einer eingeklappten Welt liegen (Gipfel antippbar)', () => {
+    const gp = [W('A'), k('h1'), { type: 'goal', id: 'fuji' }, W('B'), k('h2'), W('C'), k('h3'), W('D'), k('h4')]
+    const gpP = { completedLessons: ['h1', 'h2'] }
+    const st = stationStates(gp, gpP)
+    const col = collapsibleWorlds(gp, st, gpP)
+    expect(col.has(0)).toBe(true)
+    const m = layoutMap(gp, st, { collapsed: col })
+    expect(m.laid.map(n => n.node.id)).toEqual(['fuji', 'h2', 'h3', 'h4'])
+    const fuji = m.laid[0]
+    expect(fuji.y - fuji.R).toBe(m.headers[0].y + LAYOUT.COLLAPSED_H)
+    expect(m.bands[0].bottom).toBe(m.headers[1].y)
+  })
+})
+
+describe('Nebel: fogStartIndex / layoutMap fog', () => {
+  it('die nächsten 3 gesperrten nach current zeigen ihren Titel, ab dem 4. Nebel', () => {
+    expect(fogStartIndex(['done', 'current', 'locked', 'locked', 'locked', 'locked', 'locked'])).toBe(5)
+    expect(fogStartIndex(['done', 'current', 'locked', 'locked'])).toBe(-1)
+    expect(fogStartIndex(['done', 'done'])).toBe(-1)
+    // ohne current: ab dem Anfang gezählt
+    expect(fogStartIndex(['locked', 'locked', 'locked', 'locked'])).toBe(3)
+  })
+  it('spielbare Stationen im Nebelbereich und das Ziel liegen nie im Nebel; Nebel verkürzt die Spur', () => {
+    const path = [{ world: 'A' }, k('h1'), k('h2'), k('h3'), k('h4'), k('h5'), { type: 'dialog', id: 'd2' }, { type: 'goal', id: 'fuji' }, k('h6')]
+    const p = { completedLessons: ['h1'], completedDialogs: ['d2'] } // Szene außerhalb der Reise gespielt
+    const st = mapStates(path, stationStates(path, p))
+    const m = layoutMap(path, st, { fog: 3 })
+    expect(m.laid.filter(n => n.fogged).map(n => n.node.id)).toEqual(['h6'])
+    expect(m.laid.find(n => n.node.id === 'd2')).toMatchObject({ state: 'done', fogged: false })
+    expect(m.laid.find(n => n.node.id === 'fuji').fogged).toBe(false)
+    const p0 = { completedLessons: [] }
+    const st0 = mapStates(path, stationStates(path, p0))
+    expect(layoutMap(path, st0, { fog: 3 }).trackH).toBeLessThan(layoutMap(path, st0).trackH)
+  })
+})
+
+describe('Fortschritt je Abschnitt: formatStars', () => {
+  it('deutsches Komma, eine Nachkommastelle', () => {
+    expect(formatStars(2.4)).toBe('2,4')
+    expect(formatStars(3)).toBe('3,0')
+    expect(formatStars(2.45)).toBe('2,5')
+    expect(formatStars(null)).toBe('')
   })
 })

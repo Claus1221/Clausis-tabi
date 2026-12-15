@@ -60,7 +60,7 @@ describe('PATH: Integrität', () => {
     expect(PATH[i]).toEqual({ type: 'kana', id: 'hx1', catchUp: true })
     expect(PATH[i - 1].id).toBe('h3')
     expect(PATH[i + 1].id).toBe('c1')
-    expect(pathNodeMeta(PATH[i])).toEqual({ face: 'が', label: 'Kleine Zeichen & Striche', kind: 'Kleine Zeichen' })
+    expect(pathNodeMeta(PATH[i])).toMatchObject({ face: 'が', label: 'Kleine Zeichen & Striche', kind: 'Kleine Zeichen', size: 'small' })
   })
 
   it('beginnt mit einer Welt-Überschrift', () => {
@@ -109,7 +109,7 @@ describe('PATH: Integrität', () => {
 
   it('Talk-Knoten haben ein eigenes Gesicht und den Gesprächstitel', () => {
     const meta = pathNodeMeta({ type: 'talk', id: 't-d2' })
-    expect(meta).toEqual({ face: '談', label: TALK_BY_ID['t-d2'].title, kind: 'Gespräch frei' })
+    expect(meta).toMatchObject({ face: '談', label: TALK_BY_ID['t-d2'].title, kind: 'Gespräch frei', size: 'small', shortLabel: 'Frei sprechen' })
   })
 
   it('Talk-Knoten blockieren nie: ohne jedes freie Gespräch ist der ganze Pfad erledigbar', () => {

@@ -4,9 +4,12 @@
 // Beispiel-Tokens: { t: Text, r: Lesung, de: Bedeutung, b: Aufbau } – Tokens ohne
 // „de" (z. B. 。) sind nicht antippbar. Übung: { q: Satz mit ＿, a: Lösung,
 // options: [..], hint: Erklärung }. Themen schalten der Reihe nach frei.
+// shortDe: deutsches Kurzlabel für die Reise-Karte (≤ 22 Zeichen). face (optional):
+// Zeichen auf dem Karten-Knoten, wo glyph nur ein Symbol-Kanji ist (欲, 故 …) – dann
+// steht dort ein echtes, lehrreiches Stück des Musters (たい, から …).
 export const GRAMMAR = [
   {
-    id: 'g1', glyph: 'は', title: 'は – das Thema', summary: 'Worüber gesprochen wird (gelesen „wa")',
+    id: 'g1', glyph: 'は', shortDe: 'は – Thema', title: 'は – das Thema', summary: 'Worüber gesprochen wird (gelesen „wa")',
     body: [
       { text: 'Die Partikel は markiert das Thema des Satzes – das, worüber etwas gesagt wird. Wichtig: als Partikel wird は „wa" gesprochen, nicht „ha".' },
       { h: 'Muster', text: '〈Thema〉 は 〈Aussage〉。  →  oft „A は B です" = „A ist B".' },
@@ -25,7 +28,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g2', glyph: 'です', title: 'です – „sein"', summary: 'Höfliche Kopula am Satzende',
+    id: 'g2', glyph: 'です', shortDe: 'です – „sein“', title: 'です – „sein"', summary: 'Höfliche Kopula am Satzende',
     body: [
       { text: 'です ist das höfliche „ist/sind". Es steht am Satzende nach einem Nomen oder Adjektiv.' },
       { h: 'Verneinung', text: '„ではありません" (förmlich) oder „じゃないです" (lockerer) = „ist nicht".' },
@@ -45,7 +48,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g3', glyph: 'が', title: 'が – das Subjekt', summary: 'Wer/was etwas tut oder ist',
+    id: 'g3', glyph: 'が', shortDe: 'が – Subjekt', title: 'が – das Subjekt', summary: 'Wer/was etwas tut oder ist',
     body: [
       { text: 'が markiert das Subjekt – wer oder was etwas tut oder ist. Oft bei neuer Information sowie mit 好き, ある/いる und Adjektiven.' },
       { h: 'は vs が', text: 'は hebt das Thema hervor („was X betrifft …"), が betont das Subjekt selbst („gerade DIESES").' },
@@ -64,7 +67,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g4', glyph: 'を', title: 'を – das Objekt', summary: 'Das direkte Objekt (gesprochen „o")',
+    id: 'g4', glyph: 'を', shortDe: 'を – Objekt', title: 'を – das Objekt', summary: 'Das direkte Objekt (gesprochen „o")',
     body: [
       { text: 'を markiert das direkte Objekt – das Ding, mit dem etwas gemacht wird. Es steht direkt vor dem Verb.' },
       { h: 'Muster', text: '〈Objekt〉 を 〈Verb〉。' },
@@ -83,7 +86,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g5', glyph: 'に', title: 'に & で – Ort, Ziel, Mittel', summary: 'Wohin/wann (に) und wo/womit (で)',
+    id: 'g5', glyph: 'に', shortDe: 'に & で – Ziel, Ort', title: 'に & で – Ort, Ziel, Mittel', summary: 'Wohin/wann (に) und wo/womit (で)',
     body: [
       { h: 'に', text: 'に zeigt Ziel/Richtung („wohin"), Zeitpunkt („wann") oder den Ort, an dem etwas existiert.' },
       { h: 'で', text: 'で zeigt den Ort einer Handlung („wo") oder das Mittel („womit").' },
@@ -103,7 +106,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g6', glyph: 'ます', title: 'Verben: die ます-Form', summary: 'Höfliche Gegenwart, Verneinung, Vergangenheit',
+    id: 'g6', glyph: 'ます', shortDe: 'Verben: ます-Form', title: 'Verben: die ます-Form', summary: 'Höfliche Gegenwart, Verneinung, Vergangenheit',
     body: [
       { text: 'In höflicher Sprache enden Verben auf 〜ます.' },
       { h: 'Formen', text: 'Gegenwart/Zukunft: 〜ます · Verneinung: 〜ません · Vergangenheit: 〜ました · verneinte Vergangenheit: 〜ませんでした.' },
@@ -123,7 +126,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g7', glyph: 'い', title: 'い- und な-Adjektive', summary: 'Die zwei Adjektiv-Typen',
+    id: 'g7', glyph: 'い', shortDe: 'Adjektive い / な', title: 'い- und な-Adjektive', summary: 'Die zwei Adjektiv-Typen',
     body: [
       { h: 'い-Adjektive', text: 'enden auf い (高い hoch, 大きい groß). Direkt vor dem Nomen oder am Satzende mit です.' },
       { h: 'な-Adjektive', text: 'brauchen な vor einem Nomen (きれいな花 = eine schöne Blume). Am Satzende ebenfalls mit です.' },
@@ -143,7 +146,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g8', glyph: 'か', title: 'か – die Frage', summary: 'Aus einem Satz eine Frage machen',
+    id: 'g8', glyph: 'か', shortDe: 'か – Frage', title: 'か – die Frage', summary: 'Aus einem Satz eine Frage machen',
     body: [
       { text: 'か am Satzende macht aus einer Aussage eine Frage. Ein Fragezeichen ist nicht nötig (wird aber oft trotzdem geschrieben).' },
       { h: 'Muster', text: '〈Aussage〉 か。' },
@@ -162,7 +165,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g9', glyph: 'の', title: 'の – Verbindung & Besitz', summary: 'A の B = „Bs A"',
+    id: 'g9', glyph: 'の', shortDe: 'の – von, Besitz', title: 'の – Verbindung & Besitz', summary: 'A の B = „Bs A"',
     body: [
       { text: 'の verbindet zwei Nomen. „A の B" bedeutet meist „Bs A" bzw. „das B von A".' },
     ],
@@ -180,7 +183,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g10', glyph: '文', title: 'Satzbau (SOV)', summary: 'Das Verb steht am Ende',
+    id: 'g10', glyph: '文', shortDe: 'Satzbau', title: 'Satzbau (SOV)', summary: 'Das Verb steht am Ende',
     body: [
       { text: 'Japanisch ist eine SOV-Sprache: Subjekt – Objekt – Verb. Das Verb steht (fast) immer am Satzende.' },
       { text: 'Weil Partikel die Rolle jedes Wortes anzeigen, ist die Reihenfolge flexibler als im Deutschen – das Verb bleibt aber hinten.' },
@@ -197,7 +200,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g11', glyph: 'て', title: 'die て-Form: Bitten', summary: 'Verb-て + ください = „Bitte tu ~"',
+    id: 'g11', glyph: 'て', shortDe: 'て-Form: bitte …', title: 'die て-Form: Bitten', summary: 'Verb-て + ください = „Bitte tu ~"',
     body: [
       { text: 'Die て-Form ist eine Verb-Form ohne eigene Zeit – sie verbindet Sätze oder bildet zusammen mit ください eine höfliche Bitte: „Bitte tu ~".' },
       { h: 'Bildung', text: 'Je nach Verb-Endung ändert sich das Muster (て / って / んで / いて). Am Anfang lohnt es sich, die て-Form einzelner Verben einfach mitzulernen.' },
@@ -218,7 +221,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g12', glyph: 'も', title: 'も – „auch"', summary: 'Ersetzt は/が: 私も = ich auch',
+    id: 'g12', glyph: 'も', shortDe: 'も – auch', title: 'も – „auch"', summary: 'Ersetzt は/が: 私も = ich auch',
     body: [
       { text: 'も bedeutet „auch" und steht direkt nach dem Nomen. Wichtig: も ERSETZT die Partikel は oder が – sie fallen weg.' },
       { h: 'Muster', text: '私は学生です。友達も学生です。 = „Ich bin Student. Mein Freund ist auch Student."' },
@@ -237,7 +240,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g13', glyph: 'と', title: 'と & や – „und"', summary: 'Nomen verbinden: alle (と) oder Beispiele (や)',
+    id: 'g13', glyph: 'と', shortDe: 'と & や – und', title: 'と & や – „und"', summary: 'Nomen verbinden: alle (と) oder Beispiele (や)',
     body: [
       { h: 'と', text: 'verbindet Nomen VOLLSTÄNDIG: 父と母 = „Vater und Mutter" (genau diese beiden, sonst niemand).' },
       { h: 'や', text: 'nennt nur BEISPIELE: りんごやバナナ = „Äpfel, Bananen und so weiter". Die Liste ist offen.' },
@@ -257,7 +260,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g14', glyph: 'へ', title: 'へ – die Richtung', summary: 'Wohin es geht (gesprochen „e")',
+    id: 'g14', glyph: 'へ', shortDe: 'へ – Richtung', title: 'へ – die Richtung', summary: 'Wohin es geht (gesprochen „e")',
     body: [
       { text: 'へ markiert die Richtung („nach / zu"). Als Partikel wird へ „e" gesprochen – wie は→wa und を→o.' },
       { h: 'へ vs に', text: 'Bei „gehen/fahren nach X" sind beide richtig: へ betont den Weg dorthin, に das Ziel selbst.' },
@@ -276,7 +279,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g15', glyph: '時', title: '何時ですか – die Uhrzeit', summary: 'Zahl + 時, halb = 半, Zeitpunkt + に',
+    id: 'g15', glyph: '時', shortDe: 'die Uhrzeit', title: '何時ですか – die Uhrzeit', summary: 'Zahl + 時, halb = 半, Zeitpunkt + に',
     body: [
       { text: 'Zahl + 時(じ) = Uhrzeit: 一時 (1 Uhr), 三時 (3 Uhr) … Achtung: 9 Uhr = 九時(くじ), nicht きゅうじ. „Wie viel Uhr?" = 何時(なんじ)ですか。' },
       { h: '半', text: '半(はん) nach der Uhrzeit = „halb NACH": 九時半 = 9:30 (deutsch: halb zehn!).' },
@@ -296,7 +299,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g16', glyph: 'た', title: 'Vergangenheit: でした & かった', summary: 'Nomen + でした · い-Adjektiv → 〜かったです',
+    id: 'g16', glyph: 'た', shortDe: 'Vergangenheit', title: 'Vergangenheit: でした & かった', summary: 'Nomen + でした · い-Adjektiv → 〜かったです',
     body: [
       { h: 'Nomen & な-Adjektive', text: 'です → でした: 雨でした = „es war Regen". きれいでした = „es war schön".' },
       { h: 'い-Adjektive', text: 'Das い fällt weg, dann 〜かったです: 高い → 高かったです = „war hoch/teuer". Achtung: NICHT 高いでした!' },
@@ -316,7 +319,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g17', glyph: 'ね', title: 'ね & よ – Satzgefühl', summary: 'ね sucht Zustimmung, よ gibt Neues',
+    id: 'g17', glyph: 'ね', shortDe: 'ね & よ – Gefühl', title: 'ね & よ – Satzgefühl', summary: 'ね sucht Zustimmung, よ gibt Neues',
     body: [
       { h: 'ね', text: 'am Satzende = „nicht wahr?" – man teilt einen Eindruck: いい天気ですね。 Zustimmen: そうですね = „ja, stimmt".' },
       { h: 'よ', text: 'am Satzende betont eine Info, die der andere noch nicht weiß: おいしいですよ = „(glaub mir,) das ist lecker!"' },
@@ -335,7 +338,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g18', glyph: '好', title: '好きです – mögen', summary: '〜が好きです · auch 分かります & 上手 mit が',
+    id: 'g18', glyph: '好', shortDe: 'mögen', title: '好きです – mögen', summary: '〜が好きです · auch 分かります & 上手 mit が',
     body: [
       { text: '„X mögen" = Xが好き(すき)です. Das Gemochte steht mit が, nicht mit を!' },
       { h: 'Gleiches Muster', text: 'が steht auch bei 分かります (verstehen) und 上手(じょうず)です (gut können): 日本語が分かります。歌が上手です。' },
@@ -354,7 +357,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g19', glyph: '何', title: 'Fragewörter', summary: '何・だれ・いつ・どこ + か am Ende',
+    id: 'g19', glyph: '何', shortDe: 'Fragewörter', title: 'Fragewörter', summary: '何・だれ・いつ・どこ + か am Ende',
     body: [
       { text: '何(なに/なん) = was · だれ = wer · いつ = wann · どこ = wo (kennst du schon) · 何時(なんじ) = wie viel Uhr · 何色(なにいろ) = welche Farbe.' },
       { h: 'Muster', text: 'Fragewort an die Stelle der Antwort setzen, か ans Ende: これは何ですか。 = „Was ist das?"' },
@@ -374,7 +377,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g20', glyph: 'ませ', title: '〜ませんか – Einladungen', summary: '„Wollen wir nicht ~?" · Zusage: ましょう',
+    id: 'g20', glyph: 'ませ', shortDe: 'Wollen wir …?', title: '〜ませんか – Einladungen', summary: '„Wollen wir nicht ~?" · Zusage: ましょう',
     body: [
       { text: '〜ませんか lädt höflich ein: 行きませんか = „Wollen wir nicht hingehen?" Wörtlich eine verneinte Frage – wie im Deutschen: „Wollen wir nicht …?"' },
       { h: 'Zusage', text: 'Mit 〜ましょう (kennst du vom Tempel): はい、行きましょう！ = „Ja, gehen wir!"' },
@@ -393,7 +396,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g21', glyph: 'てい', title: '〜ています – gerade dabei', summary: 'て-Form + います = Verlaufsform',
+    id: 'g21', glyph: 'てい', shortDe: 'gerade dabei', title: '〜ています – gerade dabei', summary: 'て-Form + います = Verlaufsform',
     body: [
       { text: 'て-Form (aus „Bitten") + います = etwas passiert GERADE: 食べています = „isst gerade", 見ています = „schaut gerade".' },
       { h: 'Bildung', text: '食べます → 食べて + います。 飲みます → 飲んで + います。 Die て-Form trägt keine Zeit – います macht daraus „jetzt gerade".' },
@@ -412,7 +415,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g22', glyph: 'より', title: 'より – Vergleiche', summary: 'AはBより〜 = „A ist ~er als B"',
+    id: 'g22', glyph: 'より', shortDe: 'Vergleiche', title: 'より – Vergleiche', summary: 'AはBより〜 = „A ist ~er als B"',
     body: [
       { text: 'AはBより高いです = „A ist höher als B". より steht nach dem VERGLICHENEN (dem „als B").' },
       { h: 'Favorit', text: '„~ mag ich lieber" = 〜のほうが好きです: 山のほうが好きです = „Die Berge mag ich lieber."' },
@@ -431,7 +434,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g23', glyph: '枚', title: '助数詞 – Zähleinheiten', summary: 'Zahl + Zählwort statt nackter Zahl',
+    id: 'g23', glyph: '枚', shortDe: 'Zähleinheiten', title: '助数詞 – Zähleinheiten', summary: 'Zahl + Zählwort statt nackter Zahl',
     body: [
       { text: 'Auf Japanisch reicht eine nackte Zahl vor einem Nomen nicht – dazwischen steht ein Zählwort (助数詞), das von der FORM des Gezählten abhängt: Personen, flache Dinge, lange Dinge, Tassen … Ohne das passende Zählwort klingt ein Satz unvollständig, egal wie gut sonst der Rest sitzt.' },
       { h: 'Der Alleskönner: つ', text: 'Kennst du das passende Zählwort nicht, hilft fast immer die つ-Reihe (außer bei Menschen, Tieren und langen dünnen Dingen): ひとつ・ふたつ・みっつ・よっつ・いつつ・むっつ・ななつ・やっつ・ここのつ・とお (1–10). Komplett unregelmäßig – am besten als feste Reihe auswendig lernen.' },
@@ -452,7 +455,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g24', glyph: '在', title: 'あります & います – „es gibt"', summary: 'あります für Dinge, います für Lebewesen',
+    id: 'g24', glyph: '在', shortDe: 'es gibt …', face: 'ある', title: 'あります & います – „es gibt"', summary: 'あります für Dinge, います für Lebewesen',
     body: [
       { text: 'Für „es gibt / ist vorhanden" hat das Japanische zwei Verben – je nachdem, ob etwas lebt oder nicht.' },
       { h: 'Die Regel', text: 'あります für Dinge, Pflanzen und Abstraktes. います für Menschen und Tiere. Beides mit が: トイレが あります。' },
@@ -473,7 +476,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g25', glyph: '欲', title: '〜たいです – „ich möchte"', summary: 'ます weg, たいです dran: 食べたいです',
+    id: 'g25', glyph: '欲', shortDe: 'ich möchte …', face: 'たい', title: '〜たいです – „ich möchte"', summary: 'ます weg, たいです dran: 食べたいです',
     body: [
       { text: 'Um zu sagen, was man möchte, hängt man an den Verbstamm 〜たいです. Der Verbstamm ist die ます-Form ohne ます.' },
       { h: 'Bildung', text: '食べます → 食べ + たいです = 食べたいです („ich möchte essen"). 行きます → 行きたいです. 見ます → 見たいです.' },
@@ -493,7 +496,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g26', glyph: '可', title: '〜てもいいですか – „darf ich?"', summary: 'て-Form + もいいですか = um Erlaubnis fragen',
+    id: 'g26', glyph: '可', shortDe: 'darf ich …?', face: 'いい', title: '〜てもいいですか – „darf ich?"', summary: 'て-Form + もいいですか = um Erlaubnis fragen',
     body: [
       { text: 'Die höfliche Art, um Erlaubnis zu bitten: て-Form + もいいですか。 Wörtlich „ist es auch gut, wenn ich ~?".' },
       { h: 'Bildung', text: '見ます → 見て → 見てもいいですか。 („Darf ich schauen?") 入ります → 入って → 入ってもいいですか。' },
@@ -513,7 +516,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g27', glyph: '禁', title: '〜てはいけません – „man darf nicht"', summary: 'て-Form + はいけません = Verbot (auf Schildern häufig)',
+    id: 'g27', glyph: '禁', shortDe: 'man darf nicht …', face: 'ては', title: '〜てはいけません – „man darf nicht"', summary: 'て-Form + はいけません = Verbot (auf Schildern häufig)',
     body: [
       { text: 'Das Gegenstück zur Erlaubnis: て-Form + はいけません = „das darf man nicht". Auf Schildern steht oft die kürzere Form 〜ないでください („bitte nicht ~").' },
       { h: 'Bildung', text: '入ります → 入って → 入ってはいけません。 („Eintritt verboten.") 撮ります → 撮ってはいけません。 („Fotografieren verboten.")' },
@@ -533,7 +536,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g28', glyph: '故', title: '〜から – „weil"', summary: 'Grund + から, dann die Folge',
+    id: 'g28', glyph: '故', shortDe: 'weil …', face: 'から', title: '〜から – „weil"', summary: 'Grund + から, dann die Folge',
     body: [
       { text: 'から nach einem vollständigen Satz heißt „weil". Anders als im Deutschen steht der GRUND zuerst, die Folge danach.' },
       { h: 'Bildung', text: '暑いですから、水を飲みます。 – „Weil es heiß ist, trinke ich Wasser." Wörtlich: „Es ist heiß, deshalb trinke ich Wasser."' },
@@ -553,7 +556,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g29', glyph: '申', title: '〜ましょうか – „soll ich?"', summary: 'Hilfe anbieten: 持ちましょうか',
+    id: 'g29', glyph: '申', shortDe: 'soll ich …?', face: 'ましょう', title: '〜ましょうか – „soll ich?"', summary: 'Hilfe anbieten: 持ちましょうか',
     body: [
       { text: 'ましょう kennst du schon als „lass uns ~". Mit か daran wird daraus ein Angebot: „Soll ich ~?"' },
       { h: 'Der Unterschied', text: '行きましょう。 = „Lass uns gehen." · 行きましょうか。 = „Sollen wir gehen?" / „Soll ich gehen?" Das か macht aus dem Vorschlag eine Frage.' },
@@ -573,7 +576,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g30', glyph: '辞', title: 'Die Wörterbuchform', summary: 'Die Grundform des Verbs – Basis für vieles',
+    id: 'g30', glyph: '辞', shortDe: 'Wörterbuchform', face: 'る', title: 'Die Wörterbuchform', summary: 'Die Grundform des Verbs – Basis für vieles',
     body: [
       { text: 'Bisher kennst du Verben nur in der höflichen ます-Form. Im Wörterbuch stehen sie aber in ihrer Grundform – der Wörterbuchform (じしょけい).' },
       { h: 'Die zwei Gruppen', text: 'Verben auf 〜えます/〜います mit einer Silbe davor (食べます, 見ます) → ます wird zu る: 食べる, 見る. Alle anderen (飲みます, 行きます) → das い der ます-Silbe wird zu う: 飲む, 行く.' },
@@ -593,7 +596,7 @@ export const GRAMMAR = [
     ],
   },
   {
-    id: 'g31', glyph: '能', title: '〜ことができます – „können"', summary: 'Wörterbuchform + ことができます',
+    id: 'g31', glyph: '能', shortDe: 'können', face: 'できる', title: '〜ことができます – „können"', summary: 'Wörterbuchform + ことができます',
     body: [
       { text: 'Um zu sagen, dass man etwas kann, hängt man an die Wörterbuchform ことができます.' },
       { h: 'Bildung', text: '食べる → 食べることができます („ich kann essen"). 話す → 話すことができます. Verneint: 〜ことができません.' },

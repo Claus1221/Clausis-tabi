@@ -114,8 +114,9 @@ export const STORY_TOKENS = {
 //   sign       – Schild → Bedeutung (Lesen)      dialog     – Figur antworten
 //   gap        – Partikel-Lücke füllen           tf         – wahr/falsch · build – Satz bauen
 // Deutsch erscheint bei pic/audio/pic_choice ERST im Feedback (Feld `de`).
+// emoji: Bild des Kapitels auf der Reise-Karte (Name aus components/ui.jsx: Emoji).
 export const CHAPTERS = [
-  { id: 'c1', title: 'Ankunft in Japan', steps: [
+  { id: 'c1', title: 'Ankunft in Japan', emoji: 'airplane', steps: [
     { kind: 'story', emoji: 'airplane', text: 'Dein Flugzeug landet in Japan. Du atmest tief durch – die Reise beginnt.' },
     { kind: 'intro', emoji: 'airplane', jp: '飛行機', reading: 'ひこうき', de: 'Flugzeug' },
     { kind: 'intro', emoji: 'station', jp: '駅', reading: 'えき', de: 'Bahnhof' },
@@ -130,7 +131,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'oldwoman', line: 'こんにちは。', prompt: 'Eine alte Frau grüßt dich. Was antwortest du?', options: ['こんにちは。', 'さようなら。', 'ありがとう。'], answer: 'こんにちは。', tr: 'Hallo / Guten Tag.' },
     { kind: 'story', emoji: 'train', text: 'Du findest den richtigen Zug. Deine Reise rollt los.' },
   ] },
-  { id: 'c2', title: 'Durch die Stadt', steps: [
+  { id: 'c2', title: 'Durch die Stadt', emoji: 'town', steps: [
     { kind: 'story', emoji: 'city', text: 'Der Zug hält in einer kleinen Stadt. Du schlenderst durch enge Gassen voller Schilder.' },
     { kind: 'intro', emoji: 'tea', jp: 'お茶', reading: 'おちゃ', de: 'Tee' },
     { kind: 'intro', emoji: 'mountain', jp: '山', reading: 'やま', de: 'Berg' },
@@ -145,7 +146,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'person', line: 'いらっしゃいませ！', prompt: 'Der Händler begrüßt dich. Du möchtest Tee. Was sagst du?', options: ['お茶、おねがいします。', 'さようなら。', 'こんばんは。'], answer: 'お茶、おねがいします。', tr: 'Tee, bitte.' },
     { kind: 'story', emoji: 'tea', text: 'Mit einer Tasse Tee verlässt du die Stadt. Vor dir: grüne Hügel.' },
   ] },
-  { id: 'c3', title: 'In die Natur', steps: [
+  { id: 'c3', title: 'In die Natur', emoji: 'tree', steps: [
     { kind: 'story', emoji: 'mountain', jp: '山(やま)が見(み)えます。', tr: 'Ein Berg ist zu sehen.', text: 'Der Weg führt in die Berge. Ein Fluss glitzert im Tal.' },
     { kind: 'intro', emoji: 'river', jp: '川', reading: 'かわ', de: 'Fluss' },
     { kind: 'intro', emoji: 'sky', jp: '空', reading: 'そら', de: 'Himmel' },
@@ -163,7 +164,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Das ist ein Stern."', tiles: ['これ', 'は', '星', 'です'], answer: ['これ', 'は', '星', 'です'], tr: 'これは星です。' },
     { kind: 'story', emoji: 'river', jp: 'これは川(かわ)です。', tr: 'Das ist ein Fluss.', text: 'Das ist ein Fluss. Du benennst, was du siehst.' },
   ] },
-  { id: 'c4', title: 'Begegnungen', steps: [
+  { id: 'c4', title: 'Begegnungen', emoji: 'deer', steps: [
     { kind: 'story', emoji: 'dog', jp: '犬(いぬ)が走(はし)ります。', tr: 'Der Hund rennt.', text: 'Tiere überall – und neue, kantige Zeichen: Katakana.' },
     { kind: 'intro', emoji: 'dog', jp: '犬', reading: 'いぬ', de: 'Hund' },
     { kind: 'intro', emoji: 'fish', jp: '魚', reading: 'さかな', de: 'Fisch' },
@@ -182,7 +183,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Der Hund ist am Fluss."', tiles: ['犬', 'が', '川', 'に', 'います'], answer: ['犬', 'が', '川', 'に', 'います'], tr: '犬が川にいます。' },
     { kind: 'story', emoji: 'fish', jp: '魚(さかな)を見(み)ます。', tr: 'Ich sehe einen Fisch.', text: 'Am Fluss winkt dir ein Fischer zu.' },
   ] },
-  { id: 'c5', title: 'Der Aufstieg', steps: [
+  { id: 'c5', title: 'Der Aufstieg', emoji: 'mountain', steps: [
     { kind: 'story', emoji: 'person', jp: '山(やま)に登(のぼ)ります。', tr: 'Ich besteige den Berg.', text: 'Der Aufstieg wird hart. Du spürst jeden Muskel.' },
     { kind: 'intro', emoji: 'eye', jp: '目', reading: 'め', de: 'Auge' },
     { kind: 'intro', emoji: 'hand', jp: '手', reading: 'て', de: 'Hand' },
@@ -200,7 +201,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Die Sterne sind schön."', tiles: ['星', 'が', 'きれい', 'です'], answer: ['星', 'が', 'きれい', 'です'], tr: '星がきれいです。' },
     { kind: 'story', emoji: 'mountain', jp: '足(あし)が痛(いた)いです。', tr: 'Meine Füße tun weh.', text: 'Erschöpft erreichst du eine Hütte. Morgen wartet der Gipfel.' },
   ] },
-  { id: 'c6', title: 'Zum Gipfel', steps: [
+  { id: 'c6', title: 'Zum Gipfel', emoji: 'sunrise', steps: [
     { kind: 'story', emoji: 'fuji', jp: '日本(にほん)の山(やま)です。', tr: 'Es ist Japans Berg.', text: 'Der letzte Morgen. Vor dir ragt der berühmteste Berg Japans auf.' },
     { kind: 'intro', emoji: 'japan', jp: '日本', reading: 'にほん', de: 'Japan' },
     { kind: 'intro', emoji: 'fuji', jp: '富士山', reading: 'ふじさん', de: 'Fuji (Berg)' },
@@ -218,7 +219,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Sind die Sterne schön?"', tiles: ['星', 'は', 'きれい', 'です', 'か'], answer: ['星', 'は', 'きれい', 'です', 'か'], tr: '星はきれいですか。' },
     { kind: 'story', emoji: 'party', jp: 'おめでとうございます！旅(たび)は終(お)わりました。', tr: 'Herzlichen Glückwunsch! Die Reise ist zu Ende.', text: 'Du stehst auf dem Gipfel. Eine neue Reise beginnt.' },
   ] },
-  { id: 'c7', title: 'Ankunft in Tokyo', steps: [
+  { id: 'c7', title: 'Ankunft in Tokyo', emoji: 'city', steps: [
     { kind: 'story', emoji: 'train', jp: '人(ひと)が多(おお)いです。', tr: 'Es sind viele Menschen da.', text: 'Vom Gipfel geht es zurück ins Tal und mit dem Zug weiter in Japans größte Stadt: Tokyo. Der Bahnhof ist riesig – überall Menschen, Lärm und Schilder.' },
     { kind: 'intro', emoji: 'city', jp: '東京', reading: 'とうきょう', de: 'Tokyo' },
     { kind: 'audio', say: 'とうきょう', options: ['東京', '電車', '飛行機'], answer: '東京', de: 'Tokyo' },
@@ -236,7 +237,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Der Ausgang ist dort drüben."', tiles: ['出口', 'は', 'あそこ', 'です'], answer: ['出口', 'は', 'あそこ', 'です'], tr: '出口はあそこです。' },
     { kind: 'story', emoji: 'city', text: 'Du findest den richtigen Ausgang und trittst hinaus: Neonlicht, Menschenmengen, unzählige Schilder. Deine Stadt-Reise hat begonnen.' },
   ] },
-  { id: 'c8', title: 'Im Restaurant', steps: [
+  { id: 'c8', title: 'Im Restaurant', emoji: 'restaurant', steps: [
     { kind: 'story', emoji: 'food', text: 'In der Stadt wirst du hungrig. Du suchst dir ein Restaurant und setzt dich an einen Tisch.' },
     { kind: 'intro', emoji: 'food', jp: '食べます', reading: 'たべます', de: 'essen' },
     { kind: 'intro', emoji: 'restaurant', jp: 'レストラン', reading: 'レストラン', de: 'Restaurant' },
@@ -254,7 +255,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Ich esse im Restaurant."', tiles: ['レストラン', 'で', '食べます'], answer: ['レストラン', 'で', '食べます'], tr: 'レストランで食べます。' },
     { kind: 'story', emoji: 'fish', jp: '魚を食べました。', tr: 'Ich habe Fisch gegessen.' },
   ] },
-  { id: 'c9', title: 'Im Konbini', steps: [
+  { id: 'c9', title: 'Im Konbini', emoji: 'onigiri', steps: [
     { kind: 'story', emoji: 'city', text: 'Nach dem Essen brauchst du Wasser. Gleich um die Ecke leuchtet ein Konbini – ein kleiner Laden, rund um die Uhr offen.' },
     { kind: 'intro', emoji: 'elephant', jp: '大きい', reading: 'おおきい', de: 'groß' },
     { kind: 'intro', emoji: 'ant', jp: '小さい', reading: 'ちいさい', de: 'klein' },
@@ -272,7 +273,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde die Frage: „Gibt es Tee?"', tiles: ['お茶', 'が', 'あります', 'か'], answer: ['お茶', 'が', 'あります', 'か'], tr: 'お茶がありますか。' },
     { kind: 'story', emoji: 'city', jp: '小さい店です。', tr: 'Es ist ein kleiner Laden.' },
   ] },
-  { id: 'c10', title: 'Mit der U-Bahn', steps: [
+  { id: 'c10', title: 'Mit der U-Bahn', emoji: 'metro', steps: [
     { kind: 'story', emoji: 'train', text: 'Tokyo ist riesig – zu Fuß kommst du nicht weit. Du nimmst die U-Bahn. Im Bahnhof geht es treppauf und treppab.' },
     { kind: 'intro', emoji: 'up', jp: '上', reading: 'うえ', de: 'oben' },
     { kind: 'intro', emoji: 'down', jp: '下', reading: 'した', de: 'unten' },
@@ -291,7 +292,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Unten gibt es einen Ausgang."', tiles: ['下', 'に', '出口', 'が', 'あります'], answer: ['下', 'に', '出口', 'が', 'あります'], tr: '下に出口があります。' },
     { kind: 'story', emoji: 'train', jp: 'ここから東京駅まで行きます。', tr: 'Von hier fahre ich bis zum Bahnhof Tokyo.' },
   ] },
-  { id: 'c11', title: 'Schilder lesen', steps: [
+  { id: 'c11', title: 'Schilder lesen', emoji: 'restroom', steps: [
     { kind: 'story', emoji: 'map', text: 'Überall Schilder. Du musst dringend zur Toilette – und lernst, die wichtigsten Zeichen zu erkennen.' },
     { kind: 'intro', emoji: 'man', jp: '男', reading: 'おとこ', de: 'Mann' },
     { kind: 'intro', emoji: 'woman', jp: '女', reading: 'おんな', de: 'Frau' },
@@ -309,7 +310,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Die Toilette ist rechts."', tiles: ['トイレ', 'は', '右', 'です'], answer: ['トイレ', 'は', '右', 'です'], tr: 'トイレは右です。' },
     { kind: 'story', emoji: 'house', jp: 'トイレは中です。', tr: 'Die Toilette ist drinnen.' },
   ] },
-  { id: 'c12', title: 'Beim Tempel', steps: [
+  { id: 'c12', title: 'Beim Tempel', emoji: 'torii', steps: [
     { kind: 'story', emoji: 'torii', text: 'Am Stadtrand liegt ein alter Tempel. Hinter dem roten Torii wird es still. Du möchtest diesen Moment festhalten.' },
     { kind: 'story', emoji: 'torii', text: 'Kultur-Tipp: Viele Besucher verbeugen sich kurz vor dem Torii, bevor sie hindurchgehen – die Mitte des Wegs gilt traditionell als Pfad der Gottheit, man geht meist am Rand.' },
     { kind: 'intro', emoji: 'torii', jp: '寺', reading: 'てら', de: 'Tempel' },
@@ -328,7 +329,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Es ist ein großer Tempel."', tiles: ['大きい', '寺', 'です'], answer: ['大きい', '寺', 'です'], tr: '大きい寺です。' },
     { kind: 'story', emoji: 'torii', jp: '寺はきれいです。', tr: 'Der Tempel ist schön.' },
   ] },
-  { id: 'c13', title: 'Himmelsrichtungen', steps: [
+  { id: 'c13', title: 'Himmelsrichtungen', emoji: 'map', steps: [
     { kind: 'story', emoji: 'map', text: 'Am Tor des Tempels hängt eine Wegweiser-Tafel. Pfeile zeigen in alle vier Richtungen – Zeit, dich zu orientieren.' },
     { kind: 'intro', emoji: 'up', jp: '北', reading: 'きた', de: 'Norden' },
     { kind: 'intro', emoji: 'down', jp: '南', reading: 'みなみ', de: 'Süden' },
@@ -344,7 +345,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'person', line: '駅は どちらですか？', prompt: 'Ein Wanderer fragt nach dem Bahnhof. Er liegt im Westen. Antworte:', options: ['西です。', '東です。', '北です。'], answer: '西です。', tr: 'Im Westen.' },
     { kind: 'story', emoji: 'map', jp: '寺(てら)は東(ひがし)です。', tr: 'Der Tempel liegt im Osten.', text: 'Mit der Karte in der Hand findest du die Richtung – weiter geht deine Reise.' },
   ] },
-  { id: 'c14', title: 'Im Tempelgarten', steps: [
+  { id: 'c14', title: 'Im Tempelgarten', emoji: 'bridge', steps: [
     { kind: 'story', emoji: 'torii', text: 'Hinter dem Tempel liegt ein stiller Garten. Dort soll die Tempelkatze schlafen – du machst dich auf die Suche.' },
     { kind: 'intro', emoji: 'torii', jp: '前', reading: 'まえ', de: 'vor' },
     { kind: 'intro', emoji: 'torii', jp: '後ろ', reading: 'うしろ', de: 'hinter' },
@@ -361,7 +362,7 @@ export const CHAPTERS = [
     { kind: 'tf', emoji: 'cat', jp: '猫がいます。', prompt: 'Stimmt es zum Bild?', answer: true },
     { kind: 'story', emoji: 'torii', jp: '猫(ねこ)は寺(てら)の前(まえ)です。', tr: 'Die Katze ist vor dem Tempel.', text: 'Du findest die Katze – sie schläft friedlich im Schatten des Tempels. Deine Reise durch Japan geht weiter.' },
   ] },
-  { id: 'c15', title: 'Souvenirs kaufen', steps: [
+  { id: 'c15', title: 'Souvenirs kaufen', emoji: 'gift', steps: [
     { kind: 'story', emoji: 'city', text: 'Vor dem Tempel reihen sich kleine Läden mit Andenken aneinander. Du möchtest ein Geschenk mitnehmen.' },
     { kind: 'intro', emoji: 'gift', jp: 'お土産', reading: 'おみやげ', de: 'Souvenir' },
     { kind: 'intro', emoji: 'coin', jp: '円', reading: 'えん', de: 'Yen' },
@@ -379,7 +380,7 @@ export const CHAPTERS = [
     { kind: 'build', prompt: 'Bilde: „Insgesamt sind das 500 Yen."', tiles: ['全部', 'で', '五百円', 'です'], answer: ['全部', 'で', '五百円', 'です'], tr: '全部で五百円です。' },
     { kind: 'story', emoji: 'city', jp: '全部(ぜんぶ)で五百円(ごひゃくえん)です。', tr: 'Insgesamt sind das 500 Yen.', text: 'Mit der Tüte in der Hand verlässt du den Laden – ein schönes Andenken für zu Hause.' },
   ] },
-  { id: 'c16', title: 'Abschied', steps: [
+  { id: 'c16', title: 'Abschied', emoji: 'airport', steps: [
     { kind: 'story', emoji: 'airplane', text: 'Die Zeit ist gekommen – dein Flug nach Hause wartet. Yuki begleitet dich zum Flughafen. Dort ist es hektisch.' },
     { kind: 'intro', emoji: 'person', jp: '待ちます', reading: 'まちます', de: 'warten' },
     { kind: 'intro', emoji: 'airport', jp: '空港', reading: 'くうこう', de: 'Flughafen' },
@@ -396,7 +397,7 @@ export const CHAPTERS = [
     { kind: 'tf', emoji: 'airplane', jp: '飛行機に乗ります。', prompt: 'Stimmt es zum Bild?', answer: true },
     { kind: 'story', emoji: 'airplane', jp: '飛行機(ひこうき)に乗(の)ります。', tr: 'Ich steige ins Flugzeug.', text: 'Yuki winkt dir nach: „また来てくださいね！" – „Komm bitte wieder!" Genau wie am ersten Tag stehst du vor einem Flugzeug – diesmal auf dem Heimweg. Deine Reise durch Japan ist zu Ende, aber das Gelernte (und deine Freundin in Japan) bleiben. また ね！' },
   ] },
-  { id: 'c17', title: 'Wiedersehen', steps: [
+  { id: 'c17', title: 'Wiedersehen', emoji: 'friends', steps: [
     { kind: 'story', emoji: 'friends', text: 'In der Souvenir-Gasse ruft jemand deinen Namen: „クラウスさん！" Es ist Yuki – die Wanderin aus der Berghütte am Fuji! Zeit, euch richtig vorzustellen.' },
     { kind: 'intro', emoji: 'me', jp: '私', reading: 'わたし', de: 'ich' },
     { kind: 'intro', emoji: 'nametag', jp: '名前', reading: 'なまえ', de: 'Name' },
@@ -414,7 +415,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'woman', line: 'お名前は？', prompt: 'Yuki fragt (höflich) nach deinem Namen. Antworte:', options: ['クラウスです。', 'さようなら。', '五百円です。'], answer: 'クラウスです。', tr: 'Ich heiße Klaus.' },
     { kind: 'story', emoji: 'friends', jp: '友達(ともだち)がいます。', tr: 'Ich habe eine Freundin (in Japan).', text: 'Yuki hat morgen frei und will dir ihre Stadt zeigen. Deine Reise bekommt eine Reiseführerin!' },
   ] },
-  { id: 'c18', title: 'Yukis Familie', steps: [
+  { id: 'c18', title: 'Yukis Familie', emoji: 'family', steps: [
     { kind: 'story', emoji: 'tea', text: 'Ihr setzt euch in ein kleines Café. Yuki zeigt dir Fotos auf ihrem Handy – ihre Familie.' },
     { kind: 'intro', emoji: 'family', jp: '家族', reading: 'かぞく', de: 'Familie' },
     { kind: 'intro', emoji: 'man', jp: '父', reading: 'ちち', de: '(mein) Vater' },
@@ -432,7 +433,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'woman', line: '家族の写真がありますか？', prompt: 'Yuki fragt, ob du auch Familienfotos dabei hast. Du hast welche:', options: ['はい、あります。', 'いいえ、けっこうです。', 'みぎです。'], answer: 'はい、あります。', tr: 'Ja, habe ich.' },
     { kind: 'story', emoji: 'family', jp: '家族(かぞく)の写真(しゃしん)を見(み)ます。', tr: 'Wir schauen Familienfotos an.', text: 'Vater, Mutter, großer Bruder, kleine Schwester – am Ende kennst du Yukis ganze Familie beim Namen.' },
   ] },
-  { id: 'c19', title: 'Orte der Stadt', steps: [
+  { id: 'c19', title: 'Orte der Stadt', emoji: 'post', steps: [
     { kind: 'story', emoji: 'map', text: '„Wo treffen wir uns morgen?" Yuki malt dir eine kleine Karte: ihr Viertel mit Park, Bibliothek, Bank und Post.' },
     { kind: 'intro', emoji: 'fountain', jp: '公園', reading: 'こうえん', de: 'Park' },
     { kind: 'intro', emoji: 'books', jp: '図書館', reading: 'としょかん', de: 'Bibliothek' },
@@ -450,7 +451,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'woman', line: '明日、どこへ行きますか？', prompt: 'Yuki fragt, wohin ihr morgen geht. Schlag den Park vor:', options: ['公園へ行きましょう。', '九時です。', '妹です。'], answer: '公園へ行きましょう。', tr: 'Lass uns in den Park gehen.' },
     { kind: 'story', emoji: 'fountain', jp: '明日(あした)、公園(こうえん)へ行(い)きます。', tr: 'Morgen gehen wir in den Park.', text: 'Der Treffpunkt steht: der Park mit dem großen Brunnen, gleich neben dem Bahnhof.' },
   ] },
-  { id: 'c20', title: 'Um wie viel Uhr?', steps: [
+  { id: 'c20', title: 'Um wie viel Uhr?', emoji: 'clock', steps: [
     { kind: 'story', emoji: 'clock', text: 'Bleibt nur eine Frage: Wann? Yuki tippt auf ihre Uhr und lacht – Zeit, die Uhrzeit zu lernen.' },
     { kind: 'intro', emoji: 'clock', jp: '今', reading: 'いま', de: 'jetzt' },
     { kind: 'intro', emoji: 'hourglass', jp: '時間', reading: 'じかん', de: 'Zeit / Stunde' },
@@ -468,7 +469,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'woman', line: '明日、何時に行きますか？', prompt: 'Yuki fragt nach der Uhrzeit für morgen. Schlag 9 Uhr vor:', options: ['九時に行きましょう。', '五百円です。', 'トイレは右です。'], answer: '九時に行きましょう。', tr: 'Gehen wir um 9 Uhr.' },
     { kind: 'story', emoji: 'clock', jp: '今(いま)、九時(くじ)です。', tr: 'Es ist jetzt 9 Uhr.', text: 'Abgemacht: morgen um neun am Park. Zurück im Hotel stellst du zur Sicherheit einen Wecker.' },
   ] },
-  { id: 'c21', title: 'Der Morgen', steps: [
+  { id: 'c21', title: 'Der Morgen', emoji: 'breakfast', steps: [
     { kind: 'story', emoji: 'sunrise', text: 'Der Wecker klingelt um sieben. Heute ist euer gemeinsamer Tag – erst mal aufstehen und frühstücken.' },
     { kind: 'intro', emoji: 'alarm', jp: '起きます', reading: 'おきます', de: 'aufstehen' },
     { kind: 'intro', emoji: 'breakfast', jp: '朝ご飯', reading: 'あさごはん', de: 'Frühstück' },
@@ -486,7 +487,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'woman', line: 'おはようございます！', prompt: 'Pünktlich um neun steht Yuki am Brunnen und grüßt. Antworte passend zur Tageszeit:', options: ['おはようございます。', 'こんばんは。', 'おやすみなさい。'], answer: 'おはようございます。', tr: 'Guten Morgen.' },
     { kind: 'story', emoji: 'breakfast', jp: '朝(あさ)ご飯(はん)を食(た)べました。', tr: 'Ich habe gefrühstückt.', text: 'Gestärkt mit Ei, Reis und Milchkaffee ziehst du los – Yuki wartet schon.' },
   ] },
-  { id: 'c22', title: 'Auf dem Markt', steps: [
+  { id: 'c22', title: 'Auf dem Markt', emoji: 'apple', steps: [
     { kind: 'story', emoji: 'town', text: 'Erster Halt: der Morgenmarkt hinter dem Park. Stände voller Obst und Gemüse – und Yuki kennt jeden Händler.' },
     { kind: 'intro', emoji: 'grapes', jp: '果物', reading: 'くだもの', de: 'Obst' },
     { kind: 'intro', emoji: 'carrot', jp: '野菜', reading: 'やさい', de: 'Gemüse' },
@@ -505,7 +506,7 @@ export const CHAPTERS = [
     { kind: 'tf', emoji: 'grapes', jp: '果物を買います。', prompt: 'Stimmt es zum Bild?', answer: true },
     { kind: 'story', emoji: 'grapes', jp: '果物(くだもの)と野菜(やさい)を買(か)いました。', tr: 'Wir haben Obst und Gemüse gekauft.', text: 'Mit vollen Tüten – und einem geschenkten Apfel vom Händler – geht es weiter.' },
   ] },
-  { id: 'c23', title: 'Das Wetter', steps: [
+  { id: 'c23', title: 'Das Wetter', emoji: 'partly', steps: [
     { kind: 'story', emoji: 'rain', text: 'Plötzlich ziehen dunkle Wolken auf – ein Sommerschauer! Ihr flüchtet unter ein Vordach und redet übers Wetter.' },
     { kind: 'intro', emoji: 'partly', jp: '天気', reading: 'てんき', de: 'Wetter' },
     { kind: 'intro', emoji: 'snow', jp: '雪', reading: 'ゆき', de: 'Schnee' },
@@ -523,7 +524,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'woman', line: 'いい天気ですね！', prompt: 'Der Schauer ist vorbei, die Sonne kommt raus. Yuki strahlt. Stimm ihr zu:', options: ['そうですね。', 'さようなら。', '三百円です。'], answer: 'そうですね。', tr: 'Ja, stimmt. (そうですね = Zustimmung)' },
     { kind: 'story', emoji: 'rain', jp: '昨日(きのう)は雨(あめ)でした。', tr: 'Gestern war Regen.', text: 'Der Regen zieht weiter, die Straßen dampfen – und ihr habt euer erstes Smalltalk-Thema gemeistert.' },
   ] },
-  { id: 'c24', title: 'Der Kimono-Laden', steps: [
+  { id: 'c24', title: 'Der Kimono-Laden', emoji: 'palette', steps: [
     { kind: 'story', emoji: 'gift', text: 'Yuki bleibt vor einem kleinen Laden stehen: Yukata und Kimonos in allen Farben. „Such dir eine Farbe aus!"' },
     { kind: 'intro', emoji: 'palette', jp: '色', reading: 'いろ', de: 'Farbe' },
     { kind: 'intro', emoji: 'red', jp: '赤い', reading: 'あかい', de: 'rot' },
@@ -542,7 +543,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'person', line: '何色が好きですか？', prompt: 'Die Verkäuferin fragt nach deiner Lieblingsfarbe. Du magst Blau:', options: ['青い色が好きです。', '九時半です。', '郵便局です。'], answer: '青い色が好きです。', tr: 'Ich mag Blau.' },
     { kind: 'story', emoji: 'gift', jp: '青(あお)い色(いろ)がきれいです。', tr: 'Das Blau ist schön.', text: 'Du entscheidest dich für einen blauen Yukata. Yuki nickt anerkennend: „いい色ですね！"' },
   ] },
-  { id: 'c25', title: 'Im Buchladen', steps: [
+  { id: 'c25', title: 'Im Buchladen', emoji: 'books', steps: [
     { kind: 'story', emoji: 'book', text: 'Als Japanisch-Lehrerin kennt Yuki natürlich den besten Buchladen der Stadt. Zwischen den Regalen wird sie zur Lehrerin: „Zeit für eine kleine Lektion!"' },
     { kind: 'intro', emoji: 'book', jp: '本', reading: 'ほん', de: 'Buch' },
     { kind: 'intro', emoji: 'flagjp', jp: '日本語', reading: 'にほんご', de: 'Japanisch (Sprache)' },
@@ -561,7 +562,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'woman', line: '日本語が分かりますか？', prompt: 'Yuki testet dich mit einem Augenzwinkern. Antworte bescheiden:', options: ['はい、少し分かります。', 'いいえ、行きません。', '黒いです。'], answer: 'はい、少し分かります。', tr: 'Ja, ein bisschen.' },
     { kind: 'story', emoji: 'book', jp: '日本語(にほんご)の本(ほん)を買(か)いました。', tr: 'Ich habe ein japanisches Buch gekauft.', text: 'Ein Bilderbuch für Anfänger wandert in deine Tasche – Yukis Hausaufgabe für dich.' },
   ] },
-  { id: 'c26', title: 'Karaoke', steps: [
+  { id: 'c26', title: 'Karaoke', emoji: 'mic', steps: [
     { kind: 'story', emoji: 'mic', text: 'Am Abend leuchten die Neonschilder. Yuki zeigt auf ein Gebäude voller kleiner Zimmer: „カラオケ！" Du kannst nicht Nein sagen.' },
     { kind: 'intro', emoji: 'music', jp: '音楽', reading: 'おんがく', de: 'Musik' },
     { kind: 'intro', emoji: 'song', jp: '歌', reading: 'うた', de: 'Lied' },
@@ -579,7 +580,7 @@ export const CHAPTERS = [
     { kind: 'dialog', emoji: 'woman', line: 'カラオケに行きませんか？', prompt: 'Yuki lädt dich ein. Sag begeistert zu:', options: ['はい、行きましょう！', 'いいえ、けっこうです。', '牛乳です。'], answer: 'はい、行きましょう！', tr: 'Ja, gehen wir!' },
     { kind: 'story', emoji: 'song', jp: '歌(うた)を歌(うた)いました。', tr: 'Wir haben Lieder gesungen.', text: 'Zwei Stunden, ein heiserer Hals und ein japanisches Lied, das du nie wieder vergisst.' },
   ] },
-  { id: 'c27', title: 'Das Sommerfest', steps: [
+  { id: 'c27', title: 'Das Sommerfest', emoji: 'fireworks', steps: [
     { kind: 'story', emoji: 'lantern', text: 'Auf dem Heimweg hört ihr Trommeln: Beim Schrein leuchten hunderte Lampions – ein Sommerfest! Yuki zieht dich mitten hinein.' },
     { kind: 'intro', emoji: 'lantern', jp: 'お祭り', reading: 'おまつり', de: 'Fest' },
     { kind: 'intro', emoji: 'fireworks', jp: '花火', reading: 'はなび', de: 'Feuerwerk' },
@@ -598,7 +599,7 @@ export const CHAPTERS = [
     { kind: 'tf', emoji: 'fireworks', jp: '花火を見ています。', prompt: 'Stimmt es zum Bild?', answer: true },
     { kind: 'story', emoji: 'fireworks', jp: '花火(はなび)はきれいでした。', tr: 'Das Feuerwerk war wunderschön.', text: 'Als die letzten Funken verglühen, weißt du: Diesen Abend wirst du nie vergessen.' },
   ] },
-  { id: 'c28', title: 'Alt und Neu', steps: [
+  { id: 'c28', title: 'Alt und Neu', emoji: 'oldhouse', steps: [
     { kind: 'story', emoji: 'city', text: 'Dein letzter voller Tag. Yuki hat einen Plan: erst das alte Tokyo mit seinen stillen Gassen und Tempeln, dann das neue mit seinen glitzernden Türmen.' },
     { kind: 'intro', emoji: 'sparkles', jp: '新しい', reading: 'あたらしい', de: 'neu' },
     { kind: 'intro', emoji: 'oldhouse', jp: '古い', reading: 'ふるい', de: 'alt (Sachen)' },

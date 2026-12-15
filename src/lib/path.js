@@ -28,21 +28,41 @@ export function isNodeDone(node, progress) {
   return !!field && (progress?.[field] || []).includes(node.id)
 }
 
+// Knotengröße auf der Karte (Stufe 9): Meilensteine (Kapitel, Szenen, Ziel) groß,
+// Wörter und Grammatik mittel, Kana-Trittsteine und freie Gespräche als kleine Punkte.
+export function nodeSize(node) {
+  const t = node?.type
+  if (t === 'kana' || t === 'talk') return 'small'
+  if (t === 'word' || t === 'grammar' || t === 'check') return 'mid'
+  return 'milestone'
+}
+
+// Erstes Bild eines Kapitels (Rückfall, falls das Kapitel kein eigenes emoji hat).
+const firstStepEmoji = c => c?.steps?.find(s => s.emoji)?.emoji || null
+
+// Anzeige-Daten einer Station: face (Zeichen auf der Knotenfläche), label (voller
+// Titel – Sheet, „Weiter: …“), shortLabel (Beschriftung auf der Karte), kind, size
+// (nodeSize) und emoji (Name für <Emoji>, nur Meilensteine; null = face zeigen).
 export function pathNodeMeta(node) {
+  const size = nodeSize(node)
+  const m = (face, label, kind, extra = {}) => ({ face, label, shortLabel: label, kind, size, emoji: null, ...extra })
   // Kana-Lektion; die Sonder-Lektion hx1 (keine eigenen Grundzeichen) zeigt が.
   if (node.type === 'kana') {
     const l = KANA_LESSON_BY_ID[node.id]
-    if (!l) return { face: 'あ', label: 'Kana', kind: 'Hiragana' }
-    if (!l.kana.length) return { face: l.cards?.[0]?.face || 'が', label: l.sub || l.title, kind: 'Kleine Zeichen' }
-    return { face: l.kana[0], label: l.title, kind: l.script }
+    if (!l) return m('あ', 'Kana', 'Hiragana')
+    if (!l.kana.length) return m(l.cards?.[0]?.face || 'が', l.sub || l.title, 'Kleine Zeichen', { shortLabel: 'Kleine Zeichen' })
+    return m(l.kana[0], l.title, l.script)
   }
-  if (node.type === 'word') { const b = WORD_BLOCKS.find(x => x.id === node.id); return { face: b.words[0].kanji, label: b.title, kind: 'Wörter' } }
-  if (node.type === 'grammar') { const g = GRAMMAR.find(x => x.id === node.id); return { face: g.glyph, label: g.title, kind: 'Grammatik' } }
-  if (node.type === 'chapter') { const c = CHAPTER_BY_ID[node.id]; return { face: '物', label: c ? c.title : 'Geschichte', kind: 'Kapitel' } }
-  if (node.type === 'dialog') { const d = DIALOGS.find(x => x.id === node.id); return { face: '話', label: d ? d.title : 'Gespräch', kind: 'Gespräch' } }
+  if (node.type === 'word') { const b = WORD_BLOCKS.find(x => x.id === node.id); return m(b.words[0].kanji, b.title, 'Wörter', { shortLabel: b.shortDe || b.title }) }
+  // Grammatik: deutsches Kurzlabel (shortDe); auf der Fläche ein echtes Zeichen des
+  // Themas (face, sonst glyph) statt eines erfundenen Symbol-Kanji.
+  if (node.type === 'grammar') { const g = GRAMMAR.find(x => x.id === node.id); return m(g.face || g.glyph, g.title, 'Grammatik', { shortLabel: g.shortDe || g.title }) }
+  if (node.type === 'chapter') { const c = CHAPTER_BY_ID[node.id]; return m('物', c ? c.title : 'Geschichte', 'Kapitel', { emoji: c ? c.emoji || firstStepEmoji(c) : null }) }
+  // Wiederholungs-Szenen: ⭐ steht auf der Karte schon für Sterne – dort 📚 statt ⭐.
+  if (node.type === 'dialog') { const d = DIALOGS.find(x => x.id === node.id); return m('話', d ? d.title : 'Gespräch', 'Gespräch', { emoji: d?.review ? 'books' : d?.emoji || null }) }
   // Freies Gespräch nach einer Szene (optional, braucht einen eigenen KI-Key).
-  if (node.type === 'talk') { const t = TALK_BY_ID[node.id]; return { face: '談', label: t ? t.title : 'Frei sprechen', kind: 'Gespräch frei' } }
-  return { face: '富', label: 'Gipfel', kind: 'Ziel' }
+  if (node.type === 'talk') { const t = TALK_BY_ID[node.id]; return m('談', t ? t.title : 'Frei sprechen', 'Gespräch frei', { shortLabel: 'Frei sprechen' }) }
+  return m('富', 'Gipfel', 'Ziel', { emoji: 'fuji' })
 }
 
 // ─── Stationszustände ────────────────────────────────────────────────────────
@@ -158,35 +178,110 @@ export function mapStates(path, states) {
 export const PLAYABLE_STATES = new Set(['done', 'current', 'open', 'waived'])
 
 // ─── Karten-Geometrie ────────────────────────────────────────────────────────
-// Zickzack-Spur: jede Station bekommt (x, y), jede Welt-Überschrift eine Zeile und ein
-// Kulissen-Band mit dem `theme` aus dem Welt-Eintrag (Standard 'mountain'). Die Bänder
-// liegen lückenlos aneinander; das letzte endet an der letzten Station, trackH
-// enthält noch einen Rand darunter.
-export const LAYOUT = { R: 30, AMP: 86, CENTER: 160, XPAT: [0, 1, 0, -1], TOP: 22, HEADER_H: 50, GAP: 56, TAIL: 60 }
+// Zickzack-Spur: jede Station bekommt (x, y) und ihre Größe (nodeSize → R und GAP =
+// Platz für die zweizeilige Beschriftung samt Sternen/Abzeichen darunter), jede
+// Welt-Überschrift eine Zeile und ein Kulissen-Band mit dem `theme` aus dem
+// Welt-Eintrag (Standard 'mountain'). Die Bänder liegen lückenlos aneinander; das
+// letzte endet an der letzten Station, trackH enthält noch einen Rand darunter.
+//
+// opts.collapsed: Menge der Pfad-Indizes eingeklappter Welt-Überschriften (siehe
+// collapsibleWorlds). Eine eingeklappte Welt ist nur noch eine kompakte Zeile
+// (COLLAPSED_H); ihre Stationen fehlen in `laid` (außer einem Ziel, das darunter
+// liegen bleibt), ihr Band ist entsprechend kurz.
+// opts.fog: Anzahl gesperrter Stationen nach der aktuellen, die noch ihren Titel
+// zeigen (fogStartIndex); alle gesperrten danach bekommen `fogged: true` und werden
+// – ohne Beschriftung, ohne Zeichen – als schlichte Punkte (FOG_R, FOG_GAP) gezeichnet. Das Ziel liegt nie im
+// Nebel (Wegmarke, antippbar). Ohne opts.fog kein Nebel.
+export const LAYOUT = {
+  SIZES: {
+    milestone: { R: 36, GAP: 64 },
+    mid: { R: 26, GAP: 52 },
+    small: { R: 15, GAP: 46 },
+  },
+  AMP: 86, CENTER: 160, XPAT: [0, 1, 0, -1], TOP: 22, HEADER_H: 62, COLLAPSED_H: 66, FOG_R: 14, FOG_GAP: 22, TAIL: 60,
+}
 export const DEFAULT_THEME = 'mountain'
 
 export function layoutMap(path, states, opts = {}) {
-  const { R, AMP, CENTER, XPAT, TOP, HEADER_H, GAP, TAIL } = { ...LAYOUT, ...opts }
+  const { SIZES, AMP, CENTER, XPAT, TOP, HEADER_H, COLLAPSED_H, FOG_R, FOG_GAP, TAIL, collapsed, fog } = { ...LAYOUT, ...opts }
   const bands = [], headers = [], laid = []
-  let y = TOP, ni = 0, bandStart = null, bandIdx = -1, bandTheme = DEFAULT_THEME
+  // Vorlauf: Pfad-Indizes der gezeichneten Stationen → ab welcher der Nebel beginnt.
+  let fogFrom = Infinity
+  if (fog != null && fog !== false) {
+    const shown = []
+    let hide = false
+    path.forEach((it, i) => { if (it.world) hide = !!collapsed?.has(i); else if (!hide && isStation(it)) shown.push(i) })
+    const k = fogStartIndex(shown.map(i => states[i]), fog)
+    if (k >= 0) fogFrom = shown[k]
+  }
+  let y = TOP, ni = 0, bandStart = null, bandIdx = -1, bandTheme = DEFAULT_THEME, skip = false
   path.forEach((it, i) => {
     if (it.world) {
       if (bandIdx >= 0) bands.push({ top: bandStart, bottom: y, idx: bandIdx, theme: bandTheme })
       bandIdx++
       bandStart = y
       bandTheme = it.theme || DEFAULT_THEME
-      headers.push({ y, world: it.world, sub: it.sub, idx: bandIdx })
-      y += HEADER_H
+      skip = !!collapsed?.has(i)
+      headers.push({ y, world: it.world, sub: it.sub, idx: bandIdx, start: i, collapsed: skip })
+      y += skip ? COLLAPSED_H : HEADER_H
       return
     }
-    if (!isStation(it)) return
-    laid.push({ node: it, idx: i, state: states[i], x: CENTER + AMP * XPAT[ni % XPAT.length], y: y + R })
-    y += 2 * R + GAP
+    // Das Ziel (Gipfel) bleibt auch in einer eingeklappten Welt liegen – unter der
+    // kompakten Zeile, antippbar für die Rückschau; das Band wächst entsprechend.
+    if (!isStation(it) || (skip && it.type !== 'goal')) return
+    const size = nodeSize(it)
+    const fogged = i >= fogFrom && states[i] === 'locked' && it.type !== 'goal'
+    const R = fogged ? FOG_R : SIZES[size].R
+    laid.push({ node: it, idx: i, state: states[i], size, R, fogged, x: CENTER + AMP * XPAT[ni % XPAT.length], y: y + R })
+    y += 2 * R + (fogged ? FOG_GAP : SIZES[size].GAP)
     ni++
   })
   if (bandIdx >= 0) bands.push({ top: bandStart, bottom: y, idx: bandIdx, theme: bandTheme })
   return { laid, headers, bands, trackH: y + TAIL }
 }
+
+// ─── Einklappen erledigter Welten ────────────────────────────────────────────
+// Welten (Pfad-Index ihrer Überschrift), die eingeklappt werden dürfen: alle
+// Pflicht-Stationen erledigt (gleiche Zählung wie etappeProgress – erlassene zählen
+// nicht), keine Pflicht-Station 'current', 'open' (nachholbar, „NEU“) oder 'waived'
+// darin, und weder die Welt mit der aktuellen Station noch die direkt davor. Offene
+// OPTIONALE Stationen (freie Gespräche) hindern nicht: Sie sperren nie etwas und sind
+// nach dem Aufklappen weiter spielbar. Ohne current (alles geschafft) bleiben die
+// letzten beiden Welten offen. `states` = stationStates(path, progress).
+export function collapsibleWorlds(path, states, progress) {
+  const worlds = etappeProgress(path, progress)
+  const out = new Set()
+  if (!worlds.length) return out
+  const cur = states.indexOf('current')
+  let curW = worlds.length - 1
+  if (cur >= 0) curW = worlds.reduce((k, w, j) => (w.start < cur ? j : k), 0)
+  const keepFrom = cur >= 0 ? curW - 1 : worlds.length - 2
+  worlds.forEach((w, j) => {
+    if (j >= keepFrom || !w.total || w.done < w.total) return
+    const end = j + 1 < worlds.length ? worlds[j + 1].start : path.length
+    for (let i = w.start + 1; i < end; i++) {
+      if (isRequired(path[i]) && (states[i] === 'current' || states[i] === 'open' || states[i] === 'waived')) return
+    }
+    out.add(w.start)
+  })
+  return out
+}
+
+// ─── Nebel über der fernen Zukunft ───────────────────────────────────────────
+// Die nächsten `reveal` gesperrten Stationen nach der aktuellen zeigen ihren Titel;
+// ab der nächsten gesperrten liegt Nebel über der Spur. `laidStates` = Zustände der
+// gezeichneten Stationen in Reihenfolge (layoutMap: laid.map(n => n.state)). → Index
+// in laid, ab dem gesperrte Stationen im Nebel liegen, oder -1 (kein Nebel).
+export function fogStartIndex(laidStates, reveal = 3) {
+  let n = 0
+  for (let i = laidStates.indexOf('current') + 1; i < laidStates.length; i++) {
+    if (laidStates[i] === 'locked' && ++n > reveal) return i
+  }
+  return -1
+}
+
+// Sterne-Schnitt für die Anzeige: deutsches Komma, eine Nachkommastelle („2,4“).
+export const formatStars = v => (v == null ? '' : (Math.round(v * 10) / 10).toFixed(1).replace('.', ','))
 
 // ─── Sterne und Fortschritt ──────────────────────────────────────────────────
 // Sterne je Ziel: gerundeter Schnitt der Kapitel-Sterne (> 0) im Abschnitt seit

@@ -33,6 +33,9 @@ const EMOJI = {
   candy: '1f36c', sparkles: '2728', oldhouse: '1f3da', rocket: '1f680', turtle: '1f422',
   shh: '1f92b', passport: '1f6c2',
 }
+// Gibt es zu diesem Namen eine Grafik? (Reise-Karte: sonst Zeichen statt Bild; Datentests.)
+export const hasEmoji = name => !!name && Object.prototype.hasOwnProperty.call(EMOJI, name)
+
 export function Emoji({ name, size = 48, style }) {
   const cp = EMOJI[name]
   if (!cp) return null

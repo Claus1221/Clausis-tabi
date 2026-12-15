@@ -13,17 +13,16 @@ import { TALK_BY_ID } from '../data/talks.js'
 import { speak } from '../lib/speech.js'
 import { hasApiKey } from '../lib/claude.js'
 import { srsItemInfo, cardDirection, shuffled, feedbackColor } from '../lib/srs.js'
-import { chapterSrsKeys, newChapterWords, chapterStarsShown, computeAllChapterStars, shouldTypeSentence, chapterFlowStart, chapterFlowStep, chapterFlowAnswer, chapterFlowAdvance, chapterFlowIsLast } from '../lib/chapters.js'
+import { chapterSrsKeys, newChapterWords, computeAllChapterStars, shouldTypeSentence, chapterFlowStart, chapterFlowStep, chapterFlowAnswer, chapterFlowAdvance, chapterFlowIsLast } from '../lib/chapters.js'
 import { comebackOpenDeck, backlogKeys, strongWorldDueKeys, nodeCardKeys } from '../lib/reviewPlan.js'
 import { isSentenceKey } from '../lib/sentences.js'
 import { comebackState, comebackSteps, nextComebackStep, recapBeats, lastMasteredScene, buildQuickTest, scoreQuickTest, etappeStatusPatch, refreshWorlds, quickTestDone, comebackMemoSteps, comebackSceneScaffold } from '../lib/comeback.js'
 import { nextAction, stationCardSummary } from '../lib/today.js'
-import { talkForScene, talkGate } from '../lib/talk.js'
+import { talkForScene } from '../lib/talk.js'
 import { grammarKey, grammarKeys } from '../lib/grammarSrs.js'
 import { renderFuri, furiPlain } from '../lib/furigana.jsx'
-import { sceneTorii, buildBackdrop, roadPath, STATE_PALETTE } from '../lib/scene.jsx'
-import { isNodeDone, requiredTally, pathNodeMeta, stationStates, mapStates, layoutMap, goalStars, PLAYABLE_STATES, LAYOUT } from '../lib/path.js'
-import { Emoji, Btn, Stars } from '../components/ui.jsx'
+import { isNodeDone, requiredTally, pathNodeMeta } from '../lib/path.js'
+import { Emoji, Btn } from '../components/ui.jsx'
 import { DrawCanvas } from '../components/kana.jsx'
 import { KanjiOrigin, StoryLine } from '../components/japanese.jsx'
 import { BuildStep } from '../components/BuildStep.jsx'
@@ -33,6 +32,8 @@ import { useReview } from '../hooks/useReview.js'
 import { WelcomeBack, StoryRecap, QuickTest } from '../components/reise/WelcomeBack.jsx'
 import { TodayBar, TodayInfo } from '../components/reise/TodayBar.jsx'
 import { StationSheet } from '../components/reise/StationSheet.jsx'
+import { GoalSheet } from '../components/reise/GoalSheet.jsx'
+import { JourneyMap } from '../components/reise/JourneyMap.jsx'
 import { LessonPlayer, BlockCourse, GrammarLesson, DialogPlay } from './players.jsx'
 import TalkPlay from './talk.jsx'
 
@@ -486,17 +487,22 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
   const [sheet, setSheet] = useState(null)        // angetippte, bereits erledigte Station
   const [practice, setPractice] = useState(null)  // laufende Karten-Übung { title, keys | chapter }
   const [talk, setTalk] = useState(null)          // laufendes freies Gespräch (aus dem Heute-Kopf)
-  const currentRef = useRef(null)
-  const [currentEl, setCurrentEl] = useState(null) // Element der current-Station (für „Zu meiner Station“)
-  const [currentOff, setCurrentOff] = useState(false) // current-Station gerade außer Sicht
   const wrapRef = useRef(null)
-  const mapRef = useRef(null)
-  const [mapW, setMapW] = useState(400) // gemessene Kartenbreite: Kulisse wird 1:1 gezeichnet
-  // Stabiler Callback-Ref: merkt das current-Element für Auto-Scroll und Beobachter.
-  const setCurrent = useCallback(el => { currentRef.current = el; setCurrentEl(el) }, [])
+  // Vom Lernenden aufgeklappte erledigte Welten (Pfad-Index der Überschrift): lokal,
+  // nicht gespeichert, übersteht aber das Öffnen/Schließen von Overlays.
+  const [openWorlds, setOpenWorlds] = useState(() => new Set())
+  const toggleWorld = useCallback(start => setOpenWorlds(prev => {
+    const next = new Set(prev)
+    if (next.has(start)) next.delete(start); else next.add(start)
+    return next
+  }), [])
 
   // ─ Wiedereinstieg nach einer Pause (lib/comeback.js) ─
   const cb = comebackState(progress)
+  // Auto-Scroll zur aktuellen Station nur beim ersten Öffnen der Reise und nicht nach
+  // einer Pause: Dort steht oben die Willkommens-Karte, die Rückkehr ist die empfohlene
+  // Aktion. „Zu meiner Station“ führt jederzeit zur Station (components/reise/JourneyMap).
+  const autoScrollRef = useRef(!cb.pending)
   const [cbMemo, setCbMemo] = useState(() => readMemo(cb.at))
   useEffect(() => { setCbMemo(readMemo(cb.at)) }, [cb.at])
   const markStep = step => {
@@ -522,40 +528,8 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
     bumpChapterStars(computeAllChapterStars(progress))
   }, [progress.srs, progress.completedChapters, progress.chapterStars]) // eslint-disable-line
 
-  // KEIN Parallax mehr: der Hintergrund steht 1:1 zur Spur. Mit den klar
-  // unterscheidbaren Landschaften je Welt würde ein Scroll-Versatz die Kulisse
-  // sichtbar gegen ihre Welt verschieben (Hochhäuser neben dem Tempelgarten).
-  // Nach einer Pause bleibt die Ansicht oben: Dort steht die Willkommens-Karte, die
-  // Rückkehr ist die empfohlene Aktion. „Zu meiner Station“ führt jederzeit zur Station.
-  useEffect(() => {
-    if (cb.pending) return
-    try { currentRef.current?.scrollIntoView({ block: 'center' }) } catch (e) { /* egal */ }
-  }, []) // eslint-disable-line
-
-  // Kartenbreite messen (auch nach dem Schließen eines Vollbild-Overlays, dann ist die
-  // Karte neu eingehängt). Die Kulisse wird in genau dieser Breite gezeichnet statt einer
-  // festen 400er-Fläche, die auf das Gerät gestreckt würde (Kreise → Ellipsen).
-  useEffect(() => {
-    const el = mapRef.current
-    if (!el) return
-    const measure = () => { const w = Math.round(el.clientWidth); if (w > 0) setMapW(w) }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [active, practice, talk, cbOverlay])
-
-  // „Zu meiner Station“: beobachtet, ob die current-Station im sichtbaren Bereich liegt.
-  // root = Viewport (null): der Beobachter rechnet das Abschneiden durch den scrollenden
-  // Container von TabiApp mit ein. Die Ränder ziehen den klebenden Heute-Kopf (oben) und
-  // die TabBar (unten) ab. Ohne IntersectionObserver (Tests, alte Browser) kein Knopf.
-  useEffect(() => {
-    if (!currentEl || typeof IntersectionObserver === 'undefined') { setCurrentOff(false); return }
-    const io = new IntersectionObserver(([e]) => setCurrentOff(!e.isIntersecting), { rootMargin: '-72px 0px -84px 0px' })
-    io.observe(currentEl)
-    return () => io.disconnect()
-  }, [currentEl])
+  // Karte, Kulisse, Auto-Scroll und „Zu meiner Station“: components/reise/JourneyMap.jsx
+  // (KEIN Parallax: der Hintergrund steht 1:1 zur Spur).
 
   // Kommt die App aus dem Hintergrund zurück (z. B. die offene PWA am nächsten Morgen),
   // neu zeichnen: Heute-Kopf und Wiedereinstieg hängen vom Datum ab, nicht nur vom Lernstand.
@@ -589,9 +563,6 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
     runAction(initialAction)
     onConsumeInitial?.()
   }, [initialAction]) // eslint-disable-line
-  const toCurrent = () => {
-    try { currentRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) } catch (e) { /* egal */ }
-  }
 
   // Nur Pflicht-Stationen zählen (optionale Talk-Knoten nicht – sie blockieren nichts;
   // erlassene Nachhol-Stationen wie hx1 erst, wenn sie erledigt sind: requiredTally).
@@ -711,29 +682,6 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
     return <CardPractice {...practice} onClose={() => setPractice(null)} />
   }
 
-  // ─ Layout der Karte berechnen ─
-  // Zustände (done/current/open/locked …) und Geometrie kommen als reine Funktionen aus
-  // lib/path.js. Der Gipfel (goal) leuchtet, sobald alles VOR ihm geschafft ist.
-  const R = LAYOUT.R
-  const states = stationStates(PATH, progress)
-  // Talk-Knoten zeichnen sich gesperrt, solange ihre Szene noch nicht erreicht ist.
-  const { laid, headers, bands, trackH } = layoutMap(PATH, mapStates(PATH, states))
-  const road = roadPath(laid.map(n => [n.x, n.y]))
-  const goal = laid.find(n => n.node.type === 'goal')
-  const current = laid.find(n => n.state === 'current')   // nächste offene Station
-
-  // Sterne für Ziel-Knoten (z. B. Gipfel): gerundeter Schnitt der Kapitel-Sterne im
-  // Pfad-Abschnitt bis zu diesem Ziel – spiegelt, wie gut die Reise bis dahin sitzt.
-  const goalStarsById = goalStars(PATH, id => chapterStarsShown(CHAPTER_BY_ID[id], progress))
-
-  // Kulisse je Welt-Band: das `theme` steht direkt am Welt-Eintrag in data/path.js.
-  const backdropH = trackH
-  const backdrop = buildBackdrop(bands.map((b, i) => ({
-    ...b,
-    top: i === 0 ? 0 : b.top,
-    bottom: i === bands.length - 1 ? backdropH : b.bottom,
-  })), mapW)
-
   return (
     <div ref={wrapRef} style={{ paddingBottom: 8 }}>
       {showStory && <StoryJournal progress={progress} onClose={() => setShowStory(false)} />}
@@ -751,7 +699,10 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
             markStep('test'); setCbOverlay(null)
           }} />
       )}
-      {sheet && (
+      {sheet?.type === 'goal' && (
+        <GoalSheet node={sheet} path={PATH} progress={progress} onClose={() => setSheet(null)} />
+      )}
+      {sheet && sheet.type !== 'goal' && (
         <StationSheet node={sheet} progress={progress} aiReady={aiReady}
           onReplay={() => {
             if (sheet.type === 'talk') { if (TALK_BY_ID[sheet.id]) setTalk(TALK_BY_ID[sheet.id]) } else setActive(sheet)
@@ -796,143 +747,11 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
           Level und Streak-Ersatz je nur an einer Stelle). */}
       <TodayInfo doneCount={doneCount} total={requiredTotal} onStory={() => setShowStory(true)} />
 
-      {/* Karte */}
-      <div ref={mapRef} style={{ position: 'relative', width: '100%', height: trackH, overflow: 'hidden' }}>
-        {/* Durchgängige Kulisse, 1:1 zur Spur (kein Versatz, keine Streckung; bis zur
-            ersten Messung schneidet 'slice' zu statt zu verzerren) */}
-        <div aria-hidden="true" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: backdropH, zIndex: 0 }}>
-          <svg width="100%" height={backdropH} viewBox={`0 0 ${mapW} ${backdropH}`} preserveAspectRatio="xMidYMin slice" style={{ display: 'block' }}>
-            {backdrop}
-          </svg>
-        </div>
-
-        {/* Fuji hinter dem Gipfel */}
-        {goal && (
-          <svg width="180" height="120" viewBox="0 0 180 120" style={{ position: 'absolute', left: '50%', top: goal.y - 96, transform: 'translateX(-50%)', opacity: 0.95, zIndex: 1 }} aria-hidden="true">
-            <polygon points="40,110 90,18 140,110" fill="#B7C4D0" />
-            <polygon points="72,46 90,18 108,46 98,52 90,44 82,52" fill="#F4F2EC" />
-          </svg>
-        )}
-
-        {/* zentrierte Spur mit Weg + Stationen */}
-        <div style={{ position: 'relative', zIndex: 1, width: 320, margin: '0 auto', height: trackH }}>
-          <svg width="320" height={trackH} viewBox={`0 0 320 ${trackH}`} style={{ position: 'absolute', left: 0, top: 0 }} aria-hidden="true">
-            {laid[0] && sceneTorii(258, laid[0].y - 30, 0.72, 'torii')}
-            <path d={road} fill="none" stroke="#D7CEB6" strokeWidth="15" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={road} fill="none" stroke="#EFEBE0" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={road} fill="none" stroke="#C2B894" strokeWidth="2" strokeDasharray="1 9" strokeLinecap="round" />
-          </svg>
-
-          {/* Welten-Überschriften */}
-          {headers.map((h, i) => (
-            <div key={i} style={{ position: 'absolute', left: 0, right: 0, top: h.y, textAlign: 'center' }}>
-              <span style={{ display: 'inline-block', background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 16, padding: '4px 14px' }}>
-                <span style={{ fontFamily: JP, fontSize: 14, color: C.indigo, marginRight: 6 }}>{h.world}</span>
-                <span style={{ fontSize: 11, color: C.textMuted }}>{h.sub}</span>
-              </span>
-            </div>
-          ))}
-
-          {/* Stationen */}
-          {laid.map((n, i) => {
-            const meta = pathNodeMeta(n.node)
-            const [bg, edge] = STATE_PALETTE[n.state]
-            const locked = !PLAYABLE_STATES.has(n.state)
-            const catchUp = n.state === 'open' || n.state === 'waived' // nachholbar, sperrt nichts
-            const isGoal = n.node.type === 'goal'
-            // Freies Gespräch: kleiner, gestrichelt, „optional“ – sperrt nie etwas.
-            const isTalk = n.node.type === 'talk'
-            const Rr = isGoal ? 34 : isTalk ? 22 : R
-            // Erledigte Stationen öffnen immer das StationSheet (Stand · Kurz üben ·
-            // Nochmal erleben); alles andere Spielbare startet direkt. Die current-Station
-            // ist immer direkt spielbar (keine Kapitel-Bremse mehr).
-            const doneChapter = n.node.type === 'chapter' && n.state === 'done'
-            const goalDone = n.node.type === 'goal' && n.state === 'done'
-            const stars = doneChapter ? chapterStarsShown(CHAPTER_BY_ID[n.node.id], progress)
-              : goalDone ? (goalStarsById[n.node.id] || 0) : 0
-            const onTap = () => {
-              if (locked || isGoal) return
-              if (n.state === 'done') { setSheet(n.node); return }
-              // Talk-Knoten: direkt ins Gespräch, wenn die Szene gemeistert und ein Key da
-              // ist – sonst erklärt das Sheet, was noch fehlt.
-              if (isTalk) {
-                const t = TALK_BY_ID[n.node.id]
-                if (t && aiReady && talkGate(t, progress).open) setTalk(t)
-                else setSheet(n.node)
-                return
-              }
-              setActive(n.node)
-            }
-            return (
-              <div key={i} ref={n.state === 'current' ? setCurrent : null}
-                style={{ position: 'absolute', left: n.x, top: n.y, transform: 'translate(-50%,-50%)', width: 2 * Rr + 64, textAlign: 'center' }}>
-                <button onClick={onTap} disabled={locked || isGoal}
-                  style={{
-                    position: 'relative', width: 2 * Rr, height: 2 * Rr, borderRadius: '50%',
-                    background: bg, border: `${isTalk ? 2 : 3}px ${isTalk && n.state !== 'done' ? 'dashed' : 'solid'} ${edge}`, cursor: locked || isGoal ? 'default' : 'pointer',
-                    boxShadow: n.state === 'current' ? `0 0 0 6px ${C.shu}28` : 'none',
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0,
-                  }}>
-                  <span style={{ fontFamily: JP, fontSize: isGoal ? 30 : isTalk ? 18 : 24, color: locked ? C.textMuted : catchUp ? C.sumi : '#fff', lineHeight: 1 }}>
-                    {locked ? '🔒' : meta.face}
-                  </span>
-                  {n.state === 'done' && (
-                    <span style={{ position: 'absolute', top: -4, right: -4, width: 20, height: 20, borderRadius: '50%', background: '#E8B84B', color: '#7A5A14', fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✓</span>
-                  )}
-                </button>
-                <div style={{ marginTop: 4 }}>
-                  <span style={{ display: 'inline-block', background: 'rgba(239,235,224,0.85)', borderRadius: 8, padding: '1px 6px', fontSize: 11, color: C.sumi, maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {meta.label}
-                  </span>
-                </div>
-                {(doneChapter || goalDone) && (
-                  <div style={{ marginTop: 3 }}>
-                    <span style={{ display: 'inline-block', background: 'rgba(239,235,224,0.85)', borderRadius: 8, padding: '1px 5px' }}>
-                      <Stars count={stars} size={11} />
-                    </span>
-                  </div>
-                )}
-                {catchUp && (
-                  <div style={{ marginTop: 2 }}>
-                    {isTalk ? (
-                      <span data-talk-node={n.node.id} style={{ background: 'rgba(239,235,224,0.85)', color: C.textMuted, border: `1px dashed ${C.textMuted}`, fontSize: 9, fontWeight: 700, padding: '1px 8px', borderRadius: 10 }}>
-                        OPTIONAL
-                      </span>
-                    ) : (
-                      <span style={{ background: '#C9A040', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 9px', borderRadius: 10 }}>
-                        {n.state === 'waived' ? 'STEMPEL' : 'NEU'}
-                      </span>
-                    )}
-                  </div>
-                )}
-                {n.state === 'current' && (
-                  <div style={{ marginTop: 2 }}>
-                    <span style={{ background: C.shu, color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 9px', borderRadius: 10 }}>
-                      START
-                    </span>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* „Zu meiner Station“: schwebt über der TabBar, mittig in der 480er-App-Spalte,
-          nur solange die current-Station außer Sicht ist (IntersectionObserver oben). */}
-      {current && currentOff && (
-        <div style={{
-          position: 'fixed', left: 0, right: 0, bottom: 'calc(76px + env(safe-area-inset-bottom))', zIndex: 40,
-          display: 'flex', justifyContent: 'center', pointerEvents: 'none',
-        }}>
-          <button onClick={toCurrent} className="tabi-press" style={{
-            pointerEvents: 'auto', minHeight: 40, padding: '8px 16px', borderRadius: 999,
-            background: C.indigo, color: '#fff', border: 'none', fontFamily: 'inherit',
-            fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
-            boxShadow: '0 2px 5px rgba(30,67,104,0.26), 0 8px 18px -10px rgba(30,67,104,0.45)',
-          }}>📍 Zu meiner Station</button>
-        </div>
-      )}
+      {/* Karte (Spur, Kulisse, „Zu meiner Station“) */}
+      <JourneyMap path={PATH} progress={progress} aiReady={aiReady}
+        onStart={setActive} onSheet={setSheet} onTalk={setTalk}
+        autoScroll={autoScrollRef.current} onAutoScrolled={() => { autoScrollRef.current = false }}
+        expanded={openWorlds} onToggleWorld={toggleWorld} />
     </div>
   )
 }

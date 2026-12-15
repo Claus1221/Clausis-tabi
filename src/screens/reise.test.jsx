@@ -84,11 +84,19 @@ describe('ReiseScreen', () => {
     expect(reise).toContain('backLabel="Zurück zum Wiedereinstieg →"')
     expect(ueben).toContain('backLabel="Zurück zum Üben →"')
   })
-  it('Talk-Knoten erscheinen auf der Karte als optional (Stand c20, freie Gespräche offen)', () => {
+  it('Stand c20: erledigte Welten eingeklappt, Karte aus JourneyMap', () => {
     const html = render({ ...c20, xpByDate: {} })
-    expect(html).toContain('data-talk-node="t-d1"')
-    expect(html).toContain('OPTIONAL')
-    expect(html).toContain('談')
+    expect(html).toContain('data-testid="journey-map"')
+    expect(html).toContain('data-world-collapsed=')
+    expect(html).toContain('aufklappen ▾')
+    // aktuelle Station steht auf der Karte (Auto-Scroll-Ziel)
+    expect(html).toContain('START')
+  })
+  it('Karte ist ausgelagert; reise.jsx reicht Ziel-Knoten an das GoalSheet', () => {
+    const src = readFileSync(new URL('./reise.jsx', import.meta.url), 'utf-8')
+    expect(src).toContain('<JourneyMap')
+    expect(src).toContain("sheet?.type === 'goal'")
+    expect(src).not.toContain('layoutMap(')
   })
   it('Stationen-Zähler: optionale Talk-Knoten zählen nicht mit, erlassene Nachhol-Stationen erst erledigt', () => {
     // requiredTally zählt nur Pflicht-Stationen (lib/path.js, Tests in lib/path.test.js).

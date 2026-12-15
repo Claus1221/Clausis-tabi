@@ -54,7 +54,7 @@ export const DIALOGS = [
     { npc: 'にせんえんです。', de: 'Das macht 2000 Yen.', options: ['はい、どうぞ。', 'わかりません。', 'たかいです。'], answer: 'はい、どうぞ。', answerDe: 'Ja, bitte sehr.' },
   ] },
   { section: '買い物', sub: 'Einkaufen' },
-  { id: 'd8', title: 'Im Laden', goal: 'Frag nach dem Preis und bezahle.', emoji: 'person', scaffold: 'frei', turns: [
+  { id: 'd8', title: 'Im Laden', goal: 'Frag nach dem Preis und bezahle.', emoji: 'shopping', scaffold: 'frei', turns: [
     { npc: 'いらっしゃいませ。', de: 'Willkommen.', options: ['これは いくらですか？', 'えきは どこですか？', 'たすけて！', 'おやすみなさい。'], answer: 'これは いくらですか？', answerDe: 'Was kostet das hier?' },
     { npc: 'せんえんです。', de: '1000 Yen.', options: ['じゃあ、これを ください。', 'メニューを ください。', 'みぎです。', 'たべません。'], answer: 'じゃあ、これを ください。', answerDe: 'Dann nehme ich das, bitte.' },
     { npc: 'カードで よろしいですか？', de: 'Mit Karte in Ordnung?', options: ['はい、おねがいします。', 'いいえ、けっこうです。', 'えきは どこですか？', 'さようなら。'], answer: 'はい、おねがいします。', answerDe: 'Ja, bitte.' },

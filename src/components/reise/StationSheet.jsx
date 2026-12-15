@@ -78,7 +78,7 @@ export function StationSheet({ node, progress, now, aiReady = false, onReplay, o
 }
 
 // Rahmen und Kopf des Bottom-Sheets (für alle Stationsarten gleich).
-function SheetFrame({ label, onClose, children }) {
+export function SheetFrame({ label, onClose, children }) {
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(33,31,27,0.45)', zIndex: 100, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
       <div role="dialog" aria-label={label} onClick={e => e.stopPropagation()} style={{ background: C.washi, width: '100%', maxWidth: 480, borderRadius: '18px 18px 0 0', padding: '20px 20px 24px', boxShadow: '0 -8px 30px -12px rgba(33,31,27,0.4)' }}>
@@ -87,7 +87,7 @@ function SheetFrame({ label, onClose, children }) {
     </div>
   )
 }
-function SheetHead({ meta }) {
+export function SheetHead({ meta }) {
   return (<>
     <div style={{ width: 38, height: 4, borderRadius: 2, background: C.washiDark, margin: '0 auto 16px' }} />
     <div style={{ fontSize: 11, color: C.shu, fontWeight: 700, letterSpacing: 1, marginBottom: 4 }}>{meta.kind.toUpperCase()}</div>
