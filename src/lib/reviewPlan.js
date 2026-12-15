@@ -13,7 +13,8 @@ import { comebackState, halved, worldsOf, freshEtappeStatus } from './comeback.j
 // ─── Die eine Wiederholung: welche Karten heute drankommen ───────────────────
 // Reine Funktionen (kein React). Alle Wiederholen-Einstiege der App (Reise,
 // Üben, Fortschritt) starten dieselbe Sitzung aus buildReviewDeck – gedeckelt
-// auf den Tagesumfang und nach Nutzen sortiert statt zufällig gemischt.
+// auf den Tagesumfang und nach Nutzen ausgewählt; abgefragt wird die Auswahl gemischt
+// (presentationOrder), damit zusammen Gelerntes nicht in Reihenfolge kommt.
 
 // Tagesumfang in Karten (Einstellung settings.dailySize).
 export const DAILY_SIZES = { klein: 15, mittel: 30, gross: 45 }
@@ -210,6 +211,72 @@ export function sessionLimit(progress, settings, { now = new Date() } = {}) {
 // heute schon einmal vergessenen, wieder fälligen Karten.
 export function todayDeck(progress, settings, { now = new Date(), path = PATH } = {}) {
   return pickToday(rankDueCards(progress, { now, path }), sessionLimit(progress, settings, { now }))
+}
+
+// ─── Reihenfolge der Abfrage ─────────────────────────────────────────────────
+// Die Rangliste entscheidet, WELCHE Karten heute drankommen – nicht, in welcher
+// Reihenfolge sie abgefragt werden. Karten eines Lernblocks (z. B. die Zahlen いち, に,
+// さん …) wurden zusammen gelernt, stehen im Plan gleichauf und kämen sonst in
+// Lern-Reihenfolge hintereinander: Dann liest man die Antwort aus der Folge ab, statt
+// sie zu erinnern. Deshalb wird die Auswahl gemischt und so gelegt, dass möglichst nie
+// zwei Karten desselben Blocks direkt aufeinander folgen.
+
+let blockOfKey = null
+function buildBlockIndex() {
+  const m = new Map()
+  for (const l of LESSONS) for (const k of l.kana) if (!m.has(k)) m.set(k, `kana:${l.id}`)
+  for (const b of WORD_BLOCKS) for (const w of b.words) m.set(w.kanji, `word:${b.id}`)
+  for (const c of Object.values(CHAPTER_BY_ID)) for (const k of chapterSrsKeys(c)) if (!WORD_BY_KANJI[k]) m.set(k, `chapter:${c.id}`)
+  return m
+}
+// Lernblock einer Karte: Wortblock, Kapitel, Kana-Lektion oder „Grammatik“. Unbekannte
+// Schlüssel (z. B. Wendungen aus Gesprächen) bilden je eine eigene Gruppe.
+export function cardBlock(key) {
+  if (isGrammarKey(key)) return 'grammar'
+  if (!blockOfKey) blockOfKey = buildBlockIndex()
+  return blockOfKey.get(key) || `key:${key}`
+}
+
+// Mischt `keys` (Fisher-Yates mit `rng`) und legt sie dann der Reihe nach: Als Nächstes
+// kommt die erste noch freie Karte aus einem anderen Block als die vorige – aber nur,
+// wenn sich der Rest danach noch ohne zwei gleiche Blocks hintereinander legen lässt
+// (sonst liefe es am Ende auf „一, 三“ direkt nacheinander hinaus). Geht es gar nicht
+// anders (z. B. nur ein Block), bleibt es bei der Mischung. Die Menge der Karten
+// ändert sich nie.
+export function presentationOrder(keys, { rng = Math.random, blockOf = cardBlock } = {}) {
+  const rest = [...keys]
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[rest[i], rest[j]] = [rest[j], rest[i]]
+  }
+  const count = new Map()
+  for (const k of rest) count.set(blockOf(k), (count.get(blockOf(k)) || 0) + 1)
+  // Lässt sich der Rest (r Karten) so legen, dass er nicht mit Block `prev` beginnt und
+  // nie zwei gleiche Blocks aufeinander folgen?
+  const feasible = (r, prev) => {
+    for (const [b, c] of count) if (c > (b === prev ? Math.floor(r / 2) : Math.floor((r + 1) / 2))) return false
+    return true
+  }
+  const out = []
+  let last = null
+  while (rest.length) {
+    let pick = -1
+    for (let i = 0; i < rest.length; i++) {
+      const b = blockOf(rest[i])
+      if (b === last) continue
+      count.set(b, count.get(b) - 1)
+      const ok = feasible(rest.length - 1, b)
+      count.set(b, count.get(b) + 1)
+      if (ok) { pick = i; break }
+    }
+    if (pick < 0) pick = rest.findIndex(k => blockOf(k) !== last)
+    if (pick < 0) pick = 0
+    const [k] = rest.splice(pick, 1)
+    last = blockOf(k)
+    count.set(last, count.get(last) - 1)
+    out.push(k)
+  }
+  return out
 }
 
 // Kennzahlen für Knöpfe und Banner – eine Quelle, damit überall dieselbe Zahl steht.

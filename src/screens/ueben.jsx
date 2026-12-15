@@ -17,7 +17,7 @@ import { situationWorlds } from '../lib/situations.js'
 import { weakKanaInfo } from '../lib/weakKana.js'
 import { MIX_LABEL, buildMixTasks } from '../lib/mix.js'
 import { learnedItems } from '../lib/learned.js'
-import { buildReviewDeck, todayDeck, reviewSummary, cardCount, moreCount, MORE_CARDS, comebackOpenDeck } from '../lib/reviewPlan.js'
+import { buildReviewDeck, todayDeck, reviewSummary, cardCount, moreCount, MORE_CARDS, comebackOpenDeck, presentationOrder } from '../lib/reviewPlan.js'
 import { comebackState } from '../lib/comeback.js'
 import { startSession, rateCard, currentCard, isFinished, addCards } from '../lib/reviewSession.js'
 import { pickDrill } from '../lib/grammarSrs.js'
@@ -46,7 +46,8 @@ function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeb
   const learned = learnedItems(progress)
 
   // Fleiß: gemischt, damit nicht immer dasselbe Schema (a, e, i, o, u …) abgefragt
-  // wird. Wiederholung: Reihenfolge nach Nutzen, so wie buildReviewDeck sie liefert.
+  // wird. Wiederholung: WELCHE Karten, entscheidet die Rangliste (buildReviewDeck);
+  // abgefragt werden sie gemischt, ohne zwei Karten eines Blocks hintereinander.
   const freeDeck = () => shuffled(learned).slice(0, settings.freeSize)
 
   const [round, setRound] = useState(() => {
@@ -61,6 +62,7 @@ function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeb
       deck = todayDeck(progress, settings)
       if (extra && deck.length === 0) deck = buildReviewDeck(progress, { limit: MORE_CARDS })
     }
+    deck = presentationOrder(deck)
     return { mode: 'due', s: startSession(deck, deck) }
   })
   const [flipped, setFlipped] = useState(false)
@@ -86,7 +88,7 @@ function SRSQuiz({ onClose, onJourney, initialMode = 'due', extra = false, comeb
   // jedem Aufdecken und nie im Fleiß-Modus.
   const needMore = mode === 'due' && !comeback && (total === 0 || isFinished(session))
   const more = useMemo(
-    () => needMore ? buildReviewDeck(progress, { limit: MORE_CARDS, exclude: session.rated }) : [],
+    () => needMore ? presentationOrder(buildReviewDeck(progress, { limit: MORE_CARDS, exclude: session.rated })) : [],
     [needMore, progress, session.rated])
   const addMore = () => {
     setRound(r => ({ ...r, s: addCards(r.s, more, more) }))
