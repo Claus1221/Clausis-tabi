@@ -7,7 +7,8 @@ vi.mock('../lib/speech.js', () => ({
 }))
 import { renderToString } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
-import ReiseScreen, { practiceResult } from './reise.jsx'
+import ReiseScreen, { practiceResult, ChapterPlayer } from './reise.jsx'
+import { CHAPTER_BY_ID } from '../data/chapters.js'
 import { ProgressCtx } from '../state/ProgressContext.js'
 import { getSettings } from '../useProgress.js'
 import c20 from '../../test/fixtures/progress-c20.json'
@@ -82,5 +83,32 @@ describe('ReiseScreen', () => {
     expect(reise).toContain('backLabel="Zurück zur Reise →"')
     expect(reise).toContain('backLabel="Zurück zum Wiedereinstieg →"')
     expect(ueben).toContain('backLabel="Zurück zum Üben →"')
+  })
+  it('Talk-Knoten erscheinen auf der Karte als optional (Stand c20, freie Gespräche offen)', () => {
+    const html = render({ ...c20, xpByDate: {} })
+    expect(html).toContain('data-talk-node="t-d1"')
+    expect(html).toContain('OPTIONAL')
+    expect(html).toContain('談')
+  })
+  it('Stationen-Zähler: optionale Talk-Knoten zählen nicht mit', () => {
+    const src = readFileSync(new URL('./reise.jsx', import.meta.url), 'utf-8')
+    expect(src).toContain('PATH.filter(isRequiredStation)')
+  })
+})
+
+describe('ChapterPlayer', () => {
+  const wrap = el => renderToString(
+    <ProgressCtx.Provider value={{ progress: c20, settings: getSettings(c20), awardXp: noop }}>{el}</ProgressCtx.Provider>,
+  )
+  it('startet mit dem ersten Schritt, ohne Nochmal-Hinweis', () => {
+    const html = wrap(<ChapterPlayer chapter={CHAPTER_BY_ID.c1} alreadyDone={false} onComplete={() => {}} onClose={() => {}} />)
+    expect(html).toContain(CHAPTER_BY_ID.c1.title)
+    expect(html).not.toContain('data-testid="chapter-retry"')
+  })
+  it('ChoiceStep und BuildStep melden ok an den Nochmal-Block', () => {
+    const src = readFileSync(new URL('./reise.jsx', import.meta.url), 'utf-8')
+    expect(src).toContain('onSolved(ok)')
+    expect(src).toMatch(/<BuildStep[^>]*onSolved=\{onSolved\}/)
+    expect(src).toMatch(/<ChoiceStep[^>]*onSolved=\{onSolved\}/)
   })
 })

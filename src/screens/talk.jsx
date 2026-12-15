@@ -52,7 +52,10 @@ function moodFor(phase, micOn, audible) {
   return 'idle'
 }
 
-export default function TalkPlay({ talk, alreadyDone, onComplete, onClose }) {
+// onResult (optional): bekommt am Ende { reachedGoal, userTurns } – für Aufrufer, die
+// das Ergebnis selbst verbuchen (Grammatik sprechen: Bewertung der Grammatik-Karte).
+// XP bucht TalkPlay wie bisher selbst (Zug-XP) bzw. über onComplete (Bonus).
+export default function TalkPlay({ talk, alreadyDone, onComplete, onResult, onClose }) {
   const { progress, settings, awardXp, addPhrase } = useContext(ProgressCtx)
 
   // Wortschatz-Grenze und Prompts einmal beim Betreten festzurren: Sie können
@@ -318,6 +321,7 @@ export default function TalkPlay({ talk, alreadyDone, onComplete, onClose }) {
     const turnXp = answersRef.current * XP_PER_TALK_TURN
     if (turnXp) awardXp(turnXp)
     if (goalReached && !alreadyDone) onComplete()
+    onResult?.({ reachedGoal: goalReached, userTurns: answersRef.current })
 
     const spoken = turnsWithAnswers()
     if (!spoken.some(t => t.user)) return   // nichts gesagt → keine Nachbesprechung

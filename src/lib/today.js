@@ -38,12 +38,17 @@ export function isMainStation(node) {
 //  · chapters: reise.jsx bucht completeChapter nur, wenn das Kapitel noch nicht erledigt
 //    war (`if (!already)`); Kapitel gibt es nur auf der Reise.
 //  · scenes: completeDialog läuft über DialogPlay.onComplete, das players.jsx nur bei
-//    !alreadyDone ruft – auf der Reise wie im Üben-Tab. Der Wiedereinstieg spielt seine
-//    Szene mit alreadyDone, zählt also nicht.
+//    !alreadyDone und gemeisterter Runde (≥ 2/3, lib/dialog.js: sceneMastered) ruft – auf
+//    der Reise wie im Üben-Tab. Der Wiedereinstieg spielt seine Szene mit alreadyDone,
+//    zählt also nicht; die Hörstufe bucht nie etwas.
 //  · Auch completeTalk zählt `scenes` (Standard-stats { scenes: 1 }), aber nur beim ersten
 //    erreichten Ziel eines freien Gesprächs (talk.jsx: goalReached && !alreadyDone).
 //    Das lässt sich im Journal nicht von einer Szene trennen und gilt hier bewusst mit:
-//    ein neues freies Gespräch ist ebenso eine große, neue Einheit des Tages.
+//    ein neues freies Gespräch ist ebenso eine große, neue Einheit des Tages – auch über
+//    einen Talk-Knoten der Reise. Grammatik-Gespräche ('gt-…', Üben-Tab) buchen ohne
+//    Journal-Zähler (stats {}) und zählen nicht.
+//  · Talk-Knoten selbst sind nie Hauptstation (isMainStation) und nie die nächste
+//    Station: sie sind optional, und nextOpenIndex (lib/path.js) überspringt Optionales.
 //  · Grenze: Auch der Erstabschluss einer Wiederholungs-Szene (dr1, dr2) zählt dort als
 //    `scenes` mit – das Journal kennt keinen Unterschied, und ein neues Feld im Lernstand
 //    wollen wir dafür nicht. Wer heute dr1 schafft, bekommt das folgende Kapitel also nur

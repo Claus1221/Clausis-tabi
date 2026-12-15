@@ -336,3 +336,34 @@ describe('stationCardSummary', () => {
     expect(stationCardSummary({ type: 'dialog', id: 'd1' }, {}, { now: NOW }).total).toBe(0)
   })
 })
+
+// Stufe 6: optionale Talk-Knoten ('t-dX') direkt nach den Szenen.
+describe('Talk-Knoten auf der Reise', () => {
+  it('ein Talk-Knoten ist keine Hauptstation (Tagesregel)', () => {
+    expect(isMainStation({ type: 'talk', id: 't-d1', optional: true })).toBe(false)
+  })
+  it('nach einer Szene ist nie der Talk-Knoten die nächste Station', () => {
+    // Bis d1 gespielt, t-d1 offen: Weiter geht es mit der Station NACH dem Talk.
+    const p = doneThrough('d1')
+    const a = act(p)
+    expect(a.current?.type).not.toBe('talk')
+    expect(a.current?.id).toBe('k1')
+    expect(a.primary.node?.type).not.toBe('talk')
+  })
+  it('nextAction empfiehlt nirgends einen Talk-Knoten als „next“', () => {
+    for (const n of PATH.filter(x => x.type === 'dialog')) {
+      const a = act(doneThrough(n.id), { aiReady: true })
+      for (const b of [a.primary, a.secondary]) if (b?.action === 'next') expect(b.node.type, n.id).not.toBe('talk')
+    }
+  })
+  it('alles erledigt außer den Talks: „Frei sprechen“ bleibt die Empfehlung (lastOpenTalk)', () => {
+    const a = act(withSrs(allDone()), { aiReady: true })
+    expect(a.current).toBeNull()
+    expect(a.kind).toBe('talk')
+    expect(a.primary.talk.id).toBe('t-d9')
+  })
+  it('ein erledigter Talk-Knoten verschiebt den Stand nicht', () => {
+    const p = doneThrough('d1', { completedTalks: ['t-d1', 't-d2'] })
+    expect(currentStation(p).id).toBe('k1')
+  })
+})

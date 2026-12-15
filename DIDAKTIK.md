@@ -79,12 +79,39 @@ Situation, dann muss es einem Schritt für Schritt weggenommen werden.
 
 | Stufe | Was passiert | Wo im Code |
 |---|---|---|
+| H Hören | Szene einmal ganz hören (beide Seiten, Text verdeckt), danach EINE Verständnisfrage aus den vorhandenen Daten; bucht keinen Abschluss | `DialogPlay mode='listen'`, `listenQuestion` (`lib/dialog.js`) |
 | 0 Aufwärmen | die 3–5 Sätze, die gleich gebraucht werden: hören, Wörter antippen, einmal wiedererkennen | `SceneWarmup` (`screens/players.jsx`) |
-| 1 Kennenlernen | geskriptete Szene, Antwort antippen, Hilfen sichtbar | `DialogPlay` (`scaffold: voll`) |
+| 1 Kennenlernen | geskriptete Szene, Antwort antippen, Hilfen sichtbar; gemeistert erst ab 2/3 beim ersten Versuch richtig, sonst „Nochmal, diesmal mit Hilfe“ | `DialogPlay` (`scaffold: voll`), `sceneMastered` |
 | 2 Sprechen | dieselbe Szene, Antwort sprechen statt antippen | `settings.speakDialogs` |
 | 3 Ohne Vorlage | Optionen zunächst verdeckt; wer die Szene schon gemeistert hat, spielt sie automatisch eine Stufe schwerer (außer im Wiedereinstieg, s. §4) | `hideOptions`, `HARDER_SCAFFOLD`, `scaffoldOverride` |
 | 4a Geführt frei | KI-Gesprächspartner, geradlinig, mit eingeblendeten Antwort-Vorschlägen | `TalkPlay`, `guided`/`withComplication` |
 | 4b Frei | KI-Gesprächspartner, ohne Netz, **plus unbekannte Wendung** | `TalkPlay` (ab dem 2. Durchgang) |
+
+Im Üben-Tab steht jede freigeschaltete Szene mit ihren drei Stufen **Hören · Skript ·
+Frei**; „Frei“ öffnet erst, wenn die Szene gemeistert ist. Auf der Reise folgt jeder
+Szene ein **optionaler Talk-Knoten** (freies Gespräch): Er blockiert nie, ist nie die
+empfohlene nächste Station und braucht einen eigenen KI-Key – ohne Key oder vor dem
+Meistern erklärt er, was fehlt. Solange seine Szene noch gesperrt ist, wird er auf der
+Karte auch gesperrt gezeichnet. Ein erstmals geschafftes freies Gespräch zählt – egal
+ob über den Knoten, im Anschluss an die Szene oder im Üben-Tab – wie eine Szene als
+neue Einheit des Tages (Tagesregel); danach bietet der Heute-Kopf „Trotzdem weiter“ an,
+gesperrt wird nichts.
+
+**Die 2/3-Regel:** Wer sich durch eine Szene klickt, hat sie nicht gemeistert. Erst ab
+zwei Dritteln beim ersten Versuch passender Antworten gilt sie als geschafft (Abschluss,
+XP, Freischaltung des freien Gesprächs). Darunter heißt es „Fast!“ – keine Strafe, sondern
+eine zweite Runde mit voller Hilfe (Übersetzung sofort, das Aufwärmen gleich vorweg), die
+ebenfalls zählt. „Fast!“ steht nur, wenn genau ein Treffer zur Grenze fehlt, sonst „Noch
+nicht ganz“; lief die Runde schon mit voller Hilfe, heißt der Knopf ehrlich „Nochmal
+versuchen“. Ein Treffer zählt nur beim ersten Versuch – hat die KI eine frei gesprochene
+Antwort schon abgelehnt, zählt ein späterer Treffer im selben Zug nicht mehr. Was einmal gemeistert war, bleibt gemeistert.
+
+**Die Hörstufe kommt ohne neue Inhalte aus:** Die Frage spielt eine gehörte Antwort nur
+auf Japanisch vor und fragt nach ihrer Bedeutung (`answerDe`); die deutsche NPC-Zeile steht
+bewusst nicht dabei, sonst ergäbe sich die Lösung aus der deutschen Logik. Die Ablenker
+sind die Bedeutungen der anderen Züge derselben Szene – man muss den Satz also am Klang
+wiedererkennen. Fast gleichbedeutende Sätze („Danke.“ / „Vielen Dank.“) werden als
+Ablenker verworfen, damit nie zwei richtige Antworten zur Wahl stehen.
 
 **Stufe 0 ist die Antwort auf „ins kalte Wasser geworfen".** Vorher begann eine
 Szene mit dem Ziel auf Deutsch – und dann sprach sofort der Gesprächspartner.
@@ -135,7 +162,10 @@ als Hilfe: sie standen ja ungefragt da.
 anzukreuzen ist etwas anderes, als sie im Sprechen zu treffen. Darum gibt es zu
 jedem gelernten Thema ein Übungsgespräch, das genau diese Struktur immer wieder
 provoziert (Üben → „Grammatik sprechen") – ohne Reiseziel und ohne Wendung,
-damit die Struktur die Hauptrolle spielt. Und andersherum nennt die
+damit die Struktur die Hauptrolle spielt. Ein erreichtes Ziel wird gespeichert
+(`gt-<Thema>`, ✓ in der Liste, Bonus nur beim ersten Mal) und zählt als Bewertung
+der Grammatik-Karte: 4 bei erreichtem Ziel, 2 sonst – wie überall bewegt eine gute
+Bewertung den Plan nur, wenn die Karte fällig ist. Und andersherum nennt die
 Nachbesprechung eines freien Gesprächs zu jeder Korrektur das Grammatik-Thema
 dahinter: nicht nur „was war falsch", sondern „welche Regel muss ich mir
 nochmal ansehen".
@@ -162,6 +192,10 @@ Sätze) + Wort-Einführungen (`intro`: Bild, Schrift, Lesung, Audio,
 Kanji-Herkunft) + Abruf-Übungen (nur mit bereits eingeführtem Stoff —
 geprüft durch `scripts/audit-examples.mjs`). Kapitel-Vokabeln werden
 SRS-Karten; die Kapitel-Sterne (1–5 ⭐) spiegeln deren SRS-Kenntnisstand.
+**Fehler haben Folgen:** Was im Kapitel beim ersten Versuch daneben ging (oder
+übersprungen wurde), kommt am Ende als kurzer „Nochmal“-Block – höchstens drei
+Schritte, damit das Ende kein zweites Kapitel wird. Die Sterne ändert das nicht: Sie
+messen, wie lange das Wissen hält, nicht diese eine Runde.
 
 ### Verstehen statt Auswendiglernen
 - **Kanji-Herkunft** (`data/kanjiOrigin.js`, 178 Einträge): Piktogramm/

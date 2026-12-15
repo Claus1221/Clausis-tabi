@@ -11,7 +11,7 @@ import { speak } from '../lib/speech.js'
 import { SPEECH_INPUT_SUPPORTED } from '../lib/listen.js'
 import { hasApiKey } from '../lib/claude.js'
 import { srsItemInfo, cardDirection, shuffled, buildRounds, feedbackColor } from '../lib/srs.js'
-import { talkForScene, grammarTalk } from '../lib/talk.js'
+import { talkForScene, grammarTalk, grammarTalkReward, grammarTalkRating, grammarTalkId } from '../lib/talk.js'
 import { situationWorlds } from '../lib/situations.js'
 import { weakKanaInfo } from '../lib/weakKana.js'
 import { MIX_LABEL, buildMixTasks } from '../lib/mix.js'
@@ -609,15 +609,27 @@ function MixStep({ task, cardReview, onNext }) {
 // Struktur immer wieder provoziert. Regeln kann man lesen und ankreuzen – sie im
 // Sprechen zu treffen ist etwas anderes, und genau das fehlte zwischen
 // Grammatik-Lektion und freiem Gespräch.
+// Gespeichert als 'gt-<themaId>' in completedTalks (lib/talk.js): Bonus-XP nur beim
+// ersten erreichten Ziel (grammarTalkReward), das Ergebnis bewertet die Grammatik-Karte
+// g:<themaId> (grammarTalkRating: 4 bzw. 2). Zählt nicht als neue Station des Tages.
 function GrammarTalkHub({ onClose }) {
-  const { progress, awardXp } = useContext(ProgressCtx)
-  const [active, setActive] = useState(null)
+  const { progress, completeTalk, reviewCard } = useContext(ProgressCtx)
+  const [active, setActive] = useState(null) // { topic, talk }
   const aiReady = hasApiKey()
   const learned = GRAMMAR.filter(g => (progress.completedGrammar || []).includes(g.id))
+  const talksDone = progress.completedTalks || []
 
   if (active) {
-    return <TalkPlay talk={active} alreadyDone={false}
-      onComplete={() => awardXp(XP_PER_TALK)}
+    const { topic, talk } = active
+    return <TalkPlay talk={talk} alreadyDone={talksDone.includes(talk.id)}
+      onComplete={() => {
+        const r = grammarTalkReward(progress, topic.id, true)
+        if (r.complete) completeTalk(r.id, r.xp, {})
+      }}
+      onResult={({ reachedGoal, userTurns }) => {
+        const r = grammarTalkRating(progress, topic.id, { reachedGoal, userTurns })
+        if (r) reviewCard(r.key, r.quality)
+      }}
       onClose={() => setActive(null)} />
   }
 
@@ -637,20 +649,26 @@ function GrammarTalkHub({ onClose }) {
       {!learned.length && (
         <p style={{ fontSize: 14, color: C.textMuted }}>Lerne zuerst ein Grammatik-Thema auf der Reise.</p>
       )}
-      {learned.map(topic => (
-        <button key={topic.id} onClick={() => aiReady && setActive(grammarTalk(topic))} disabled={!aiReady}
+      {learned.map(topic => {
+        const mastered = talksDone.includes(grammarTalkId(topic.id))
+        return (
+        <button key={topic.id} data-topic={topic.id} onClick={() => aiReady && setActive({ topic, talk: grammarTalk(topic) })} disabled={!aiReady}
           style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left',
             background: '#fff', border: `2px solid ${C.washiDark}`, borderRadius: 12,
             padding: '12px 14px', marginBottom: 8, opacity: aiReady ? 1 : 0.5,
             cursor: aiReady ? 'pointer' : 'default', boxShadow: '0 1px 3px rgba(33,31,27,0.06)' }}>
           <span style={{ fontSize: 26, fontFamily: JP, color: C.shu, width: 34, textAlign: 'center' }}>{topic.glyph}</span>
           <span style={{ flex: 1 }}>
-            <span style={{ display: 'block', fontWeight: 600, fontSize: 15, color: C.sumi }}>{topic.title}</span>
+            <span style={{ display: 'block', fontWeight: 600, fontSize: 15, color: C.sumi }}>
+              {topic.title}
+              {mastered && <span style={{ fontSize: 12, color: C.matcha, marginLeft: 6 }} title="Im Gespräch gemeistert">✓</span>}
+            </span>
             <span style={{ display: 'block', fontSize: 12, color: C.textMuted }}>{topic.summary}</span>
           </span>
           <span style={{ fontSize: 18, color: C.textMuted }}>{aiReady ? '›' : '🔑'}</span>
         </button>
-      ))}
+        )
+      })}
     </div>
   )
 }
@@ -722,10 +740,14 @@ function ReviewGroup({ summary, onStart }) {
   )
 }
 
-// Eine Szene mit ihren Stufen: „Szene spielen“ (skriptiert) und – sobald die Szene
-// gemeistert ist (talkGate) – „Frei sprechen“ (nur mit eigenem API-Key).
-function SceneRow({ scene, aiReady, onPlay, onTalk }) {
+// Eine Szene mit ihren drei Stufen (DIDAKTIK.md, Gesprächs-Treppe): „Hören“ (abspielen +
+// eine Verständnisfrage, bucht nichts), „Skript“ (die geskriptete Szene – gemeistert ab
+// 2/3) und „Frei sprechen“ (KI-Gespräch, sobald die Szene gemeistert ist – talkGate –,
+// nur mit eigenem API-Key). Vor dem Meistern steht „Frei“ gesperrt da, damit die Treppe
+// sichtbar bleibt.
+function SceneRow({ scene, aiReady, onListen, onPlay, onTalk }) {
   const { node, done, talk, talkOpen, talkDone } = scene
+  const stageBtn = { flex: 1, minWidth: 92, minHeight: 40, borderRadius: 10, fontWeight: 600, fontSize: 13, fontFamily: 'inherit' }
   return (
     <div data-scene={scene.id} style={{
       background: '#fff', border: `2px solid ${done ? `${C.matcha}55` : C.washiDark}`, borderRadius: 12,
@@ -742,17 +764,26 @@ function SceneRow({ scene, aiReady, onPlay, onTalk }) {
         </div>
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-        <button data-action="play" onClick={onPlay}
-          style={{ flex: 1, minWidth: 120, minHeight: 40, borderRadius: 10, border: `1.5px solid ${C.indigo}55`, background: `${C.indigo}0B`, color: C.indigo, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
-          ▶ Szene spielen
+        <button data-action="listen" onClick={onListen}
+          style={{ ...stageBtn, border: `1.5px solid ${C.matcha}55`, background: `${C.matcha}0B`, color: C.matcha, cursor: 'pointer' }}>
+          👂 Hören
         </button>
-        {talkOpen && (
+        <button data-action="play" onClick={onPlay}
+          style={{ ...stageBtn, border: `1.5px solid ${C.indigo}55`, background: `${C.indigo}0B`, color: C.indigo, cursor: 'pointer' }}>
+          ▶ Skript{done ? ' ✓' : ''}
+        </button>
+        {talk && (talkOpen ? (
           <button data-action="talk" onClick={() => aiReady && onTalk(talk)} disabled={!aiReady}
             title={aiReady ? undefined : 'Braucht einen eigenen API-Key (Einstellungen → Gespräch & KI).'}
-            style={{ flex: 1, minWidth: 120, minHeight: 40, borderRadius: 10, border: `1.5px dashed ${talkDone ? `${C.matcha}88` : aiReady ? `${C.indigo}55` : C.washiDark}`, background: '#fff', color: aiReady ? C.indigo : C.textMuted, fontWeight: 600, fontSize: 13, cursor: aiReady ? 'pointer' : 'default', opacity: aiReady ? 1 : 0.7 }}>
+            style={{ ...stageBtn, border: `1.5px dashed ${talkDone ? `${C.matcha}88` : aiReady ? `${C.indigo}55` : C.washiDark}`, background: '#fff', color: aiReady ? C.indigo : C.textMuted, cursor: aiReady ? 'pointer' : 'default', opacity: aiReady ? 1 : 0.7 }}>
             {aiReady ? '🗣' : '🔑'} Frei sprechen{talkDone ? ' ✓' : ''}
           </button>
-        )}
+        ) : (
+          <button data-action="talk-locked" disabled title="Erst die Szene meistern (zwei Drittel richtig)."
+            style={{ ...stageBtn, border: `1.5px dashed ${C.washiDark}`, background: 'none', color: C.textMuted, cursor: 'default', opacity: 0.7 }}>
+            🔒 Frei
+          </button>
+        ))}
       </div>
       {talkOpen && aiReady && !SPEECH_INPUT_SUPPORTED && (
         <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>Ohne Spracheingabe: Antworten werden getippt.</div>
@@ -763,7 +794,7 @@ function SceneRow({ scene, aiReady, onPlay, onTalk }) {
 
 // „Situationen“: die Szenen nach Welt, freigeschaltet nach denselben Pfadzuständen
 // wie die Reise (lib/situations.js). Gesperrte Szenen haben keinen Knopf.
-function SituationsGroup({ worlds, aiReady, grammarDone, onPlay, onTalk, onGrammarTalk }) {
+function SituationsGroup({ worlds, aiReady, grammarDone, onListen, onPlay, onTalk, onGrammarTalk }) {
   const shown = worlds.filter(w => w.scenes.some(s => s.playable))
   const lockedLater = worlds.filter(w => !w.scenes.some(s => s.playable)).reduce((a, w) => a + w.scenes.length, 0)
   return (
@@ -780,7 +811,7 @@ function SituationsGroup({ worlds, aiReady, grammarDone, onPlay, onTalk, onGramm
           <div style={{ fontSize: 14, fontFamily: JP, color: C.sumi }}>{w.world}</div>
           <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 6 }}>{w.sub}</div>
           {w.scenes.map(s => s.playable ? (
-            <SceneRow key={s.id} scene={s} aiReady={aiReady} onPlay={() => onPlay(s.id)} onTalk={onTalk} />
+            <SceneRow key={s.id} scene={s} aiReady={aiReady} onListen={() => onListen(s.id)} onPlay={() => onPlay(s.id)} onTalk={onTalk} />
           ) : (
             <div key={s.id} data-scene={s.id} data-locked="true"
               style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', marginBottom: 8, borderRadius: 12, border: `1px dashed ${C.washiDark}`, color: C.textMuted, fontSize: 13 }}>
@@ -859,6 +890,7 @@ export default function UebenScreen({ initialMode, onConsumeInitial, onJourney }
   // WICHTIG: Alle Hooks stehen VOR dem ersten frühen return (Übungen weiter unten).
   const [mode, setMode] = useState(initialMode || null)
   const [scene, setScene] = useState(null)        // laufende Szene (ID) aus „Situationen“
+  const [sceneMode, setSceneMode] = useState('script') // Stufe der Szene: 'listen' | 'script'
   const [talk, setTalk] = useState(null)          // laufendes freies Gespräch
   const [toolsOpen, setToolsOpen] = useState(null) // null = automatisch (schwache Kana)
   const [run, setRun] = useState(0)                // je Deep-Link eine frische Übung (key)
@@ -890,10 +922,12 @@ export default function UebenScreen({ initialMode, onConsumeInitial, onJourney }
   if (scene) {
     const node = DIALOGS.find(n => n.id === scene)
     // Ist das freie Gespräch zu dieser Szene spielbar, bietet der Abschluss es als
-    // nächste Stufe an. completeDialog (samt XP) nur beim Erstabschluss: DialogPlay
-    // ruft onComplete nur ohne alreadyDone.
+    // nächste Stufe an. completeDialog (samt XP) nur beim Erstabschluss und nur ab 2/3:
+    // DialogPlay ruft onComplete nur ohne alreadyDone und mit gemeisterter Runde.
+    // Hörstufe (mode 'listen'): bucht nichts, führt am Ende ins Skript.
     const follow = talkForScene(scene)
-    return <DialogPlay node={node} alreadyDone={(progress.completedDialogs || []).includes(scene)}
+    return <DialogPlay node={node} mode={sceneMode} onScript={() => setSceneMode('script')}
+      alreadyDone={(progress.completedDialogs || []).includes(scene)}
       onComplete={() => completeDialog(scene, XP_PER_DIALOG)}
       onFreeTalk={follow && aiReady ? () => { setScene(null); setTalk(follow) } : undefined}
       backLabel="Zurück zum Üben →" onClose={() => setScene(null)} />
@@ -933,9 +967,11 @@ export default function UebenScreen({ initialMode, onConsumeInitial, onJourney }
         <ReviewGroup summary={summary} onStart={setMode} />
       </div>
 
-      <GroupHead sub="Erlebte Szenen nachspielen und frei sprechen">SITUATIONEN</GroupHead>
+      <GroupHead sub="Erlebte Szenen hören, nachspielen und frei sprechen">SITUATIONEN</GroupHead>
       <SituationsGroup worlds={worlds} aiReady={aiReady} grammarDone={grammarDone}
-        onPlay={setScene} onTalk={setTalk} onGrammarTalk={() => setMode('grammatiksprechen')} />
+        onListen={id => { setSceneMode('listen'); setScene(id) }}
+        onPlay={id => { setSceneMode('script'); setScene(id) }}
+        onTalk={setTalk} onGrammarTalk={() => setMode('grammatiksprechen')} />
 
       {/* Werkzeuge: der Aufklapp-Knopf ist zugleich die Überschrift. */}
       <div style={{ height: 20 }} />

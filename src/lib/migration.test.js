@@ -108,10 +108,13 @@ describe('konkrete Erwartungen', () => {
   it('Anfänger: h3 ist die nächste Station', () => {
     expect(nextOpenIndex(PATH, beginner)).toBe(idx('h3'))
   })
-  it('Stand c20: c21 ist die nächste Station, nichts offen davor', () => {
+  // Optionale Stationen (Talk-Knoten, seit Stufe 6) sind immer 'open', solange sie nicht
+  // erledigt sind – „nichts offen“ meint die Pflicht-Stationen.
+  const openRequired = s => PATH.filter((n, i) => s[i] === 'open' && !n.optional).map(n => n.id)
+  it('Stand c20: c21 ist die nächste Station, keine Pflicht-Station offen davor', () => {
     const s = stationStates(PATH, c20)
     expect(s[idx('c21')]).toBe('current')
-    expect(s.filter(x => x === 'open')).toEqual([])
+    expect(openRequired(s)).toEqual([])
   })
   it('Altbestand: weiter nach c15 (d8), die Lücken bleiben nachholbar', () => {
     const s = stationStates(PATH, legacy)
@@ -154,6 +157,42 @@ describe('Szenen aus dem Üben-Tab verschieben den Stand nicht', () => {
     expect(s[idx('d9')]).toBe('done')
     expect(s[idx('g12')]).toBe('current')
     expect(s[idx('c17')]).toBe('locked')
-    expect(s.filter(x => x === 'open')).toEqual([])
+    expect(PATH.filter((n, i) => s[i] === 'open' && !n.optional)).toEqual([])
+  })
+})
+
+// Stufe 6: Talk-Knoten ('t-dX', optional) direkt nach jeder Szene mit freiem Gespräch.
+// Bestandsnutzer dürfen dadurch nichts verlieren: kein Erledigtes gesperrt, current
+// springt nicht zurück, und der Pfad ohne die neuen Knoten liefert dieselbe Station.
+describe('Talk-Knoten (Stufe 6) und bestehender Fortschritt', () => {
+  const withoutTalks = PATH.filter(n => n.type !== 'talk')
+  const talkNodes = PATH.filter(n => n.type === 'talk')
+  it('es gibt Talk-Knoten, alle optional', () => {
+    expect(talkNodes.length).toBeGreaterThan(0)
+    for (const n of talkNodes) expect(n.optional, n.id).toBe(true)
+  })
+  for (const [name, prog] of Object.entries(PROFILES)) {
+    it(`„${name}“: dieselbe nächste Station wie ohne Talk-Knoten`, () => {
+      const cur = nextOpenIndex(PATH, prog)
+      const curOld = nextOpenIndex(withoutTalks, prog)
+      expect(cur < PATH.length ? PATH[cur].id : null).toBe(curOld < withoutTalks.length ? withoutTalks[curOld].id : null)
+    })
+    it(`„${name}“: Zustand jeder alten Station unverändert`, () => {
+      const sNew = stationStates(PATH, prog)
+      const sOld = stationStates(withoutTalks, prog)
+      const byId = (path, s) => Object.fromEntries(path.map((n, i) => [n.type ? `${n.type}:${n.id}` : `w${i}`, s[i]]))
+      const a = byId(PATH, sNew), b = byId(withoutTalks, sOld)
+      for (const n of withoutTalks.filter(n => n.type)) expect(a[`${n.type}:${n.id}`], n.id).toBe(b[`${n.type}:${n.id}`])
+    })
+    it(`„${name}“: Talk-Knoten sind 'open' oder 'done', nie gesperrt oder current`, () => {
+      const s = stationStates(PATH, prog)
+      PATH.forEach((n, i) => { if (n.type === 'talk') expect(['open', 'done'], n.id).toContain(s[i]) })
+    })
+  }
+  it('ein gespeicherter Talk-Abschluss (completedTalks) macht seinen Knoten erledigt', () => {
+    const prog = { ...c20, completedTalks: ['t-d2', 'gt-g1'] }
+    const s = stationStates(PATH, prog)
+    expect(s[PATH.findIndex(n => n.id === 't-d2')]).toBe('done')
+    expect(s[PATH.findIndex(n => n.id === 'c21')]).toBe('current')
   })
 })

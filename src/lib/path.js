@@ -3,6 +3,7 @@ import { WORD_BLOCKS } from '../data/words.js'
 import { GRAMMAR } from '../data/grammar.js'
 import { CHAPTER_BY_ID } from '../data/chapters.js'
 import { DIALOGS } from '../data/dialogs.js'
+import { TALK_BY_ID } from '../data/talks.js'
 
 // Reine Pfad-Logik der Reise-Karte (kein React). Gegenstück zu src/ne/lib/path.js.
 // Der Lernstand hängt an IDs, nicht an Positionen: isNodeDone fragt nur die
@@ -33,6 +34,8 @@ export function pathNodeMeta(node) {
   if (node.type === 'grammar') { const g = GRAMMAR.find(x => x.id === node.id); return { face: g.glyph, label: g.title, kind: 'Grammatik' } }
   if (node.type === 'chapter') { const c = CHAPTER_BY_ID[node.id]; return { face: '物', label: c ? c.title : 'Geschichte', kind: 'Kapitel' } }
   if (node.type === 'dialog') { const d = DIALOGS.find(x => x.id === node.id); return { face: '話', label: d ? d.title : 'Gespräch', kind: 'Gespräch' } }
+  // Freies Gespräch nach einer Szene (optional, braucht einen eigenen KI-Key).
+  if (node.type === 'talk') { const t = TALK_BY_ID[node.id]; return { face: '談', label: t ? t.title : 'Frei sprechen', kind: 'Gespräch frei' } }
   return { face: '富', label: 'Gipfel', kind: 'Ziel' }
 }
 
@@ -43,6 +46,8 @@ export function pathNodeMeta(node) {
 const isStation = n => !!n && !n.world && !!n.type
 const isContent = n => isStation(n) && n.type !== 'goal'
 const isRequired = n => isContent(n) && !n.optional
+// Für Zähler außerhalb dieser Datei (Reise-Kopf, Mein Japanisch): Pflicht-Station?
+export const isRequiredStation = isRequired
 
 // Stationstypen, die sich auch AUSSERHALB der Reise abschließen lassen: Szenen
 // ('dialog') und freie Gespräche ('talk') laufen auch im Üben-Tab („Situationen“,
@@ -99,6 +104,22 @@ export function stationStates(path, progress) {
     if (i === current) return 'current'
     if (i < frontier) return n.type === 'check' ? 'waived' : 'open'
     return 'locked'
+  })
+}
+
+// Anzeige-Zustände für die Karte: Ein Talk-Knoten ist für die Logik immer 'open'
+// (optional, blockiert nie – auch nicht nach der Migration). Auf der Karte sähe er so
+// aber weit vorn zwischen lauter 🔒-Stationen spielbar aus. Deshalb wird er dort wie
+// gesperrt gezeichnet, solange seine Szene (die Station direkt davor) noch gesperrt
+// ist. stationStates bleibt unverändert; nur die Optik folgt der Szene.
+export function mapStates(path, states) {
+  return states.map((s, i) => {
+    if (path[i]?.type !== 'talk' || s !== 'open') return s
+    for (let j = i - 1; j >= 0; j--) {
+      if (states[j] == null) continue
+      return states[j] === 'locked' ? 'locked' : s
+    }
+    return s
   })
 }
 

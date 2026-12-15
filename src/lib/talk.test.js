@@ -5,7 +5,9 @@ import { DIALOGS } from '../data/dialogs.js'
 import {
   talkGate, talkForScene, learnedVocabList,
   buildTalkSystem, buildHintSystem, buildDebriefSystem, buildDebriefPrompt, transcriptText, grammarTalk,
+  grammarTalkReward, grammarTalkRating, grammarTalkId, isGrammarTalkId, sceneTalksDone,
 } from './talk.js'
+import { XP_PER_TALK } from './xp.js'
 
 const talk = TALK_BY_SCENE['d1']
 
@@ -222,5 +224,53 @@ describe('Nachbesprechung mit Grammatik-Bezug', () => {
     const sys = buildDebriefSystem([])
     expect(sys).not.toContain('GRAMMATIK-THEMEN')
     expect(sys).toContain('"korrekturen"')
+  })
+})
+
+// Stufe 6: Grammatik sprechen wird gespeichert ('gt-<themaId>' in completedTalks).
+describe('Grammatik sprechen: Speichern, einmaliger Bonus, Bewertung', () => {
+  const topic = GRAMMAR[0]
+  it('grammarTalk benutzt die gt-ID', () => {
+    expect(grammarTalk(topic).id).toBe(grammarTalkId(topic.id))
+    expect(grammarTalkId('g4')).toBe('gt-g4')
+    expect(isGrammarTalkId('gt-g4')).toBe(true)
+    expect(isGrammarTalkId('t-d1')).toBe(false)
+  })
+  it('Bonus nur beim ersten erreichten Ziel', () => {
+    expect(grammarTalkReward({ completedTalks: [] }, 'g4', true)).toEqual({ id: 'gt-g4', complete: true, xp: XP_PER_TALK })
+    expect(grammarTalkReward({ completedTalks: ['gt-g4'] }, 'g4', true)).toEqual({ id: 'gt-g4', complete: false, xp: 0 })
+    expect(grammarTalkReward({}, 'g4', false)).toEqual({ id: 'gt-g4', complete: false, xp: 0 })
+    // Ein anderes Thema oder ein Szenen-Gespräch zählt nicht als „schon gemeistert“.
+    expect(grammarTalkReward({ completedTalks: ['gt-g1', 't-d1'] }, 'g4', true).complete).toBe(true)
+  })
+  it('Szenen-Gespräche zählen ohne gt-Einträge (und ohne Unbekanntes)', () => {
+    expect(sceneTalksDone({ completedTalks: ['t-d1', 'gt-g4', 't-d2', 'gt-g1', 'x'] })).toBe(2)
+    expect(sceneTalksDone({})).toBe(0)
+  })
+
+  const NOW = new Date(2026, 11, 14, 10, 0)
+  const prog = (due) => ({ completedGrammar: ['g4'], srs: due === undefined ? {} : { 'g:g4': { ease: 2.5, interval: 3, reps: 2, due } } })
+  it('Ziel erreicht + Karte fällig → Qualität 4 auf g:<id>', () => {
+    expect(grammarTalkRating(prog('2026-12-13'), 'g4', { reachedGoal: true, userTurns: 3, now: NOW })).toEqual({ key: 'g:g4', quality: 4 })
+  })
+  it('Ziel verfehlt → Qualität 2 (auch wenn nicht fällig)', () => {
+    expect(grammarTalkRating(prog('2026-12-30'), 'g4', { reachedGoal: false, userTurns: 2, now: NOW })).toEqual({ key: 'g:g4', quality: 2 })
+  })
+  it('Ziel erreicht, aber Karte nicht fällig → nichts (nur fällig bewegt den Plan nach oben)', () => {
+    expect(grammarTalkRating(prog('2026-12-30'), 'g4', { reachedGoal: true, userTurns: 3, now: NOW })).toBeNull()
+  })
+  it('kein eigener Zug, Karte nicht im Plan oder Thema nicht gelernt → nichts (kein Müll)', () => {
+    expect(grammarTalkRating(prog('2026-12-13'), 'g4', { reachedGoal: false, userTurns: 0, now: NOW })).toBeNull()
+    expect(grammarTalkRating(prog(undefined), 'g4', { reachedGoal: true, userTurns: 3, now: NOW })).toBeNull()
+    expect(grammarTalkRating({ ...prog('2026-12-13'), completedGrammar: [] }, 'g4', { reachedGoal: true, userTurns: 3, now: NOW })).toBeNull()
+    expect(grammarTalkRating({ completedGrammar: ['gX'], srs: { 'g:gX': { due: '2026-01-01' } } }, 'gX', { reachedGoal: true, userTurns: 3, now: NOW })).toBeNull()
+  })
+})
+
+describe('Grammatik-Gespräch ab dem zweiten Mal', () => {
+  it('ohne Wendung kein leerer Wendungs-Block', () => {
+    const sys = buildTalkSystem(grammarTalk(GRAMMAR[0]), ['こんにちは'], { withComplication: true })
+    expect(sys).not.toContain('DEINE GEHEIME WENDUNG')
+    expect(sys).not.toContain('DIESES MAL OHNE ÜBERRASCHUNG')
   })
 })

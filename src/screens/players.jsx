@@ -5,9 +5,9 @@ import { KANA_DATA } from '../data/kana.js'
 import { ALL_WORDS } from '../data/words.js'
 import { DIALOGS } from '../data/dialogs.js'
 import { drillSpeech } from '../data/grammar.js'
-import { phrasesFromTurns, dialogShakyWords } from '../lib/dialog.js'
+import { phrasesFromTurns, dialogShakyWords, sceneMastered, listenQuestion } from '../lib/dialog.js'
 import { XP_PER_CARD, XP_PER_DIALOG } from '../lib/xp.js'
-import { speak, copyText } from '../lib/speech.js'
+import { speak, stopSpeaking, copyText } from '../lib/speech.js'
 import { SPEECH_INPUT_SUPPORTED, startListening, stopListening, matchSpoken } from '../lib/listen.js'
 import { hasApiKey, judgeAnswer } from '../lib/claude.js'
 import { shuffled, feedbackColor } from '../lib/srs.js'
@@ -683,18 +683,47 @@ function SceneWarmup({ node, phrases, shaky, onDone, onClose }) {
 // Nächsthöhere Hilfe-Stufe für eine bereits gemeisterte Szene.
 const HARDER_SCAFFOLD = { voll: 'mittel', mittel: 'frei', frei: 'frei' }
 
+// Szene in drei Stufen (DIDAKTIK.md, Gesprächs-Treppe): mode 'listen' = Hörstufe
+// (DialogListen: abspielen, dann EINE Verständnisfrage, kein Abschluss), sonst die
+// Skript-Szene (DialogRun). Die Skript-Szene gilt erst ab 2/3 beim ersten Versuch
+// richtiger Antworten als gemeistert (lib/dialog.js: sceneMastered). Darunter gibt es
+// „Fast!“ und die Runde „Nochmal, diesmal mit Hilfe“ (volle Hilfe, mit Aufwärmen) –
+// dieser Wrapper startet sie frisch (key), damit kein Zustand der ersten Runde bleibt.
+// Alle Hooks stehen vor dem Verzweigen.
+//
+// Props wie DialogRun, dazu:
+//   mode      'listen' für die Hörstufe (sonst Skript)
+//   onScript  (nur Hörstufe, optional) „Jetzt die Szene spielen“ am Ende
+export function DialogPlay({ mode, onScript, ...props }) {
+  const [run, setRun] = useState(0)
+  const [helped, setHelped] = useState(false)
+  if (mode === 'listen') {
+    return <DialogListen node={props.node} onClose={props.onClose} onScript={onScript} backLabel={props.backLabel} />
+  }
+  return <DialogRun key={run} {...props} helped={helped}
+    onRetry={() => { setHelped(true); setRun(r => r + 1) }} />
+}
+
 // `onFreeTalk` (optional): Gibt es zu dieser Szene ein freies Gespräch und ist
 // es spielbar, bietet der Abschluss-Bildschirm es als nächste Stufe an – genau
-// im richtigen Moment, solange die Situation noch frisch ist. Wo der Aufrufer
-// die Möglichkeit nicht kennt (Reise-Station), bleibt der Knopf einfach weg.
+// im richtigen Moment, solange die Situation noch frisch ist. Nur nach einer
+// gemeisterten Runde (≥ 2/3).
+// onComplete: Abschluss + XP (completeDialog) – nur ohne alreadyDone UND nur, wenn die
+// Runde gemeistert ist (≥ 2/3). Bereits erledigte Szenen bleiben erledigt, egal wie die
+// Runde ausgeht.
 // preferSpeak: Antwort bevorzugt sprechen, auch ohne die Einstellung „speakDialogs“
-// (Wiedereinstieg); ohne Spracherkennung bleibt es beim Antippen. onFinish: wird beim
-// Erreichen des Endes gerufen – auch bei alreadyDone, wo onComplete (Abschluss + XP) entfällt.
+// (Wiedereinstieg); ohne Spracherkennung bleibt es beim Antippen. onFinish({ mastered }):
+// wird beim Erreichen des Endes JEDER Runde gerufen – unabhängig vom Ergebnis und auch
+// bei alreadyDone (der Wiedereinstieg geht so immer weiter, gebucht wird dort nichts).
 // scaffoldOverride (optional): feste Hilfe-Stufe statt der automatischen Wahl – etwa im
 // Wiedereinstieg, wo eine gemeisterte Szene nicht schwerer werden soll (lib/comeback.js).
+// helped: Runde „Nochmal, diesmal mit Hilfe“ – volle Hilfe, und das Aufwärmen kommt
+// gleich vorweg (ohne Intro): gerade die ersten Szenen laufen ohnehin schon mit voller
+// Hilfe, dort ist das Aufwärmen die eigentliche zusätzliche Hilfe.
+// onRetry: startet diese Runde (vom Wrapper DialogPlay gesetzt).
 // backLabel (optional): Text des Rücksprung-Knopfs am Ende, passend zum Ort („Zurück zur
 // Reise →“, „Zurück zum Üben →“, „Zurück zum Wiedereinstieg →“); Standard wie bisher.
-export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferSpeak = false, onFinish, scaffoldOverride, backLabel = 'Zurück zum Pfad →' }) {
+function DialogRun({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferSpeak = false, onFinish, scaffoldOverride, helped = false, onRetry, backLabel = 'Zurück zum Pfad →' }) {
   const { progress, awardXp, settings } = useContext(ProgressCtx)
   const [turns] = useState(() => {
     if (node.review) {
@@ -707,17 +736,23 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk,
   // hat, spielt sie beim nächsten Mal eine Stufe schwerer. Sonst übt der dritte
   // Durchgang nur noch das Wiedererkennen der immer gleichen Anzeige statt der
   // Sprache – und genau davor schützt die nächste Stufe (freies Gespräch) auch.
-  const scaffold = scaffoldOverride ? scaffoldOverride
+  const scaffold = helped ? 'voll'
+    : scaffoldOverride ? scaffoldOverride
     : node.review ? 'mittel'
     : alreadyDone ? (HARDER_SCAFFOLD[node.scaffold] || node.scaffold)
     : node.scaffold
   // Die Sätze, die diese Szene verlangt – Grundlage fürs Aufwärmen.
   const phrases = useMemo(() => phrasesFromTurns(turns), [turns])
   const shaky = useMemo(() => dialogShakyWords(node, progress), [node, progress])
-  const [phase, setPhase] = useState('intro')
+  const [phase, setPhase] = useState(helped ? (phrases.length ? 'warmup' : 'play') : 'intro')
   const [turn, setTurn] = useState(0)
   const [ans, setAns] = useState(null)
   const [score, setScore] = useState(0)
+  // Erster Versuch in diesem Zug schon verfehlt (KI hat eine frei gesprochene Antwort
+  // inhaltlich abgelehnt)? Dann zählt ein späterer Treffer nicht mehr für score –
+  // score bleibt „beim ersten Versuch richtig“. Nicht erkannte Sprache zählt nicht als
+  // Fehlversuch. Pro Zug zurückgesetzt.
+  const [missed, setMissed] = useState(false)
   // Extra-Einblendung der NPC-Zeile im Audio-only-Modus (sonst bliebe sie stumm,
   // wenn man partout nicht draufkommt) – pro Zug zurückgesetzt.
   const [peeked, setPeeked] = useState(false)
@@ -736,10 +771,12 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk,
   const [showOptions, setShowOptions] = useState(false)
   useEffect(() => () => stopListening(), []) // Szene verlassen → Mikro schließen
 
+  // Gemeistert ab 2/3 beim ersten Versuch richtiger Antwortzüge (score zählt nur die).
+  const mastered = sceneMastered(score, turns.length)
   useEffect(() => {
     if (phase !== 'done') return
-    if (!alreadyDone) onComplete()
-    onFinish?.()
+    if (!alreadyDone && mastered) onComplete()
+    onFinish?.({ mastered })
   }, [phase])
   // NPC-Zeile beim Erscheinen vorlesen (Hören-zuerst).
   useEffect(() => { if (phase === 'play') speak(turns[turn]?.npc) }, [phase, turn])
@@ -774,10 +811,34 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk,
       </div>
     )
   }
+  if (phase === 'done' && !mastered) {
+    // Ehrlich abstufen: „Fast!“ nur, wenn genau ein Treffer zur 2/3-Grenze fehlt.
+    const needed = Math.ceil(turns.length * 2 / 3)
+    const head = needed - score === 1 ? 'Fast!' : 'Noch nicht ganz –'
+    // Lief die Runde schon mit voller Hilfe, nichts versprechen, was es nicht gibt.
+    const hadFullHelp = scaffold === 'voll'
+    const again = 'Wärm dich noch einmal auf – die Sätze kommen gleich wieder.'
+    return (
+      <div style={{ padding: 20 }}>
+        <UebenHead title={node.title} idx={turns.length - 1} total={turns.length} onClose={onClose} />
+        <Card style={{ textAlign: 'center', padding: '28px 18px' }}>
+          <div style={{ fontSize: 44 }}>💪</div>
+          <p style={{ fontWeight: 600, fontSize: 18, color: C.sumi, margin: '8px 0 2px' }}>{head} {score} von {turns.length} richtig</p>
+          <p style={{ color: C.textMuted, fontSize: 13, lineHeight: 1.6, margin: '6px 0 0' }}>
+            {alreadyDone
+              ? `Die Szene bleibt erledigt. ${hadFullHelp ? again : 'Eine Runde mit voller Hilfe festigt, was gerade gewackelt hat.'}`
+              : `Gemeistert ist die Szene ab zwei Dritteln. ${hadFullHelp ? again : 'Mit Übersetzung, Aufwärmen und klaren Antworten klappt es gleich.'}`}
+          </p>
+        </Card>
+        <Btn onClick={onRetry} style={{ width: '100%', marginTop: 16 }}>{hadFullHelp ? 'Nochmal versuchen →' : 'Nochmal, diesmal mit Hilfe →'}</Btn>
+        <Btn onClick={onClose} variant="ghost" style={{ width: '100%', marginTop: 8 }}>{backLabel}</Btn>
+      </div>
+    )
+  }
   if (phase === 'done') {
     return (
       <div style={{ padding: 20 }}>
-        <UebenHead title={node.title} idx={turns.length} total={turns.length} onClose={onClose} />
+        <UebenHead title={node.title} idx={turns.length - 1} total={turns.length} onClose={onClose} />
         <Card style={{ textAlign: 'center', padding: '28px 18px' }}>
           <div style={{ fontSize: 44 }}>🎉</div>
           <p style={{ fontWeight: 600, fontSize: 18, color: C.sumi, margin: '8px 0 2px' }}>Szene gemeistert!</p>
@@ -805,11 +866,11 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk,
   // Audio-only: die NPC-Zeile bleibt Text-los, bis geantwortet oder extra
   // eingeblendet wurde – erzwingt echtes Hörverstehen statt Mitlesen.
   const hideJp = settings.audioOnlyDialogs && !revealed && !peeked
-  const choose = (o) => { if (revealed) return; setAns(o); speak(o); if (o === t.answer) { awardXp(XP_PER_CARD); setScore(s => s + 1) } }
+  const choose = (o) => { if (revealed) return; setAns(o); speak(o); if (o === t.answer) { awardXp(XP_PER_CARD); if (!missed) setScore(s => s + 1) } }
   const next = () => {
     stopListening(); setHeard(null); setInterim('')
     if (turn === turns.length - 1) { setPhase('done'); return }
-    setAns(null); setPeeked(false); setShowOptions(false); setTurn(x => x + 1)
+    setAns(null); setPeeked(false); setShowOptions(false); setMissed(false); setTurn(x => x + 1)
   }
 
   // Zuhören starten; das Ergebnis wählt die passende Option wie ein Fingertipp.
@@ -834,9 +895,10 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk,
             // sondern wie man es wirklich sagt.
             setHeard({ text: m.heard, ok: true, free: true, better: verdict.better, note: verdict.note })
             setAns(m.heard)
-            awardXp(XP_PER_CARD); setScore(s => s + 1)
+            awardXp(XP_PER_CARD); if (!missed) setScore(s => s + 1)
             return
           }
+          if (verdict) setMissed(true)
           setHeard({ text: m.heard, ok: false, free: verdict ? false : undefined, note: verdict?.note })
           return
         }
@@ -957,6 +1019,148 @@ export function DialogPlay({ node, alreadyDone, onComplete, onClose, onFreeTalk,
           <Btn onClick={next} style={{ width: '100%', marginTop: 12 }}>{turn === turns.length - 1 ? 'Fertig →' : 'Weiter →'}</Btn>
         </>
       )}
+    </div>
+  )
+}
+
+// ─── Hörstufe: Szene abspielen, dann EINE Verständnisfrage ───────────────────
+// Unterste Stufe der Gesprächs-Treppe: erst nur zuhören. Die Szene läuft Zug für Zug
+// ab – Gesprächspartner und die erwartete Antwort, mit Audio wie in der Szene –, ohne
+// dass man selbst antworten muss. Der Text ist zunächst verdeckt (echtes Hinhören);
+// wer nicht mitkommt, blendet ihn ein. Danach eine Frage aus den vorhandenen Daten
+// (lib/dialog.js: listenQuestion). Bucht KEINEN Szenenabschluss.
+function DialogListen({ node, onClose, onScript, backLabel = 'Zurück zum Pfad →' }) {
+  const { awardXp } = useContext(ProgressCtx)
+  // Gespielte Züge wie in der Szene (Wiederholungs-Knoten: gewürfelt) – die Frage
+  // bezieht sich genau auf diese.
+  const [turns] = useState(() => {
+    if (node.review) {
+      const pool = (node.from || []).flatMap(id => DIALOGS.find(d => d.id === id)?.turns || [])
+      return shuffled(pool).slice(0, 5)
+    }
+    return node.turns || []
+  })
+  const [question] = useState(() => listenQuestion({ ...node, turns }))
+  const [phase, setPhase] = useState('intro') // intro | play | question | done
+  const [turn, setTurn] = useState(0)
+  const [showText, setShowText] = useState(false)
+  const [picked, setPicked] = useState(null)
+  const [replay, setReplay] = useState(0)
+
+  // Zug abspielen: erst der Gesprächspartner, dann die Antwort. Beim Weiterblättern
+  // oder Verlassen bricht die Kette ab (sonst spräche die alte Antwort in den neuen Zug).
+  useEffect(() => {
+    if (phase !== 'play') return
+    const t = turns[turn]
+    if (!t) return
+    let alive = true
+    Promise.resolve(speak(t.npc)).then(() => { if (alive) speak(t.answer) })
+    return () => { alive = false }
+  }, [phase, turn, replay]) // eslint-disable-line
+  useEffect(() => { if (phase === 'question' && question) speak(question.jp) }, [phase]) // eslint-disable-line
+  useEffect(() => () => stopSpeaking(), [])
+
+  if (phase === 'intro') {
+    return (
+      <div style={{ padding: 20 }}>
+        <UebenHead title={node.title} idx={0} total={turns.length} onClose={onClose} />
+        <Card style={{ textAlign: 'center', padding: '24px 18px' }}>
+          <Emoji name={node.emoji} size={64} />
+          <p style={{ fontSize: 13, color: C.textMuted, margin: '14px 0 2px', letterSpacing: 1 }}>HÖREN</p>
+          <p style={{ fontWeight: 600, fontSize: 17, color: C.sumi, margin: 0 }}>{node.goal}</p>
+        </Card>
+        <div style={{ background: `${C.indigo}0E`, border: `1px solid ${C.indigo}33`, borderRadius: 12, padding: '12px 14px', marginTop: 12, fontSize: 13, color: C.sumi, lineHeight: 1.6 }}>
+          👂 Du hörst die Szene einmal ganz – beide Seiten. Antworten musst du nichts. Am Ende kommt eine Frage dazu.
+        </div>
+        <Btn onClick={() => setPhase(turns.length ? 'play' : 'done')} style={{ width: '100%', marginTop: 16 }}>Anhören →</Btn>
+      </div>
+    )
+  }
+
+  if (phase === 'play') {
+    const t = turns[turn]
+    const last = turn === turns.length - 1
+    const next = () => {
+      stopSpeaking(); setShowText(false)
+      if (last) { setPhase(question ? 'question' : 'done'); return }
+      setTurn(x => x + 1)
+    }
+    return (
+      <div style={{ padding: 20 }}>
+        <UebenHead title={node.title} idx={turn} total={turns.length} onClose={onClose} />
+        <div style={{ display: 'inline-block', fontSize: 11, fontWeight: 700, color: C.indigo, background: `${C.indigo}12`, border: `1px solid ${C.indigo}40`, borderRadius: 20, padding: '3px 10px', marginBottom: 10 }}>
+          👂 Hörstufe – erst zuhören, dann eine Frage
+        </div>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+          <Emoji name={node.emoji} size={44} />
+          <div style={{ background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 12, padding: '10px 14px', flex: 1, minHeight: 24 }}>
+            {showText ? <TappableJp text={t.npc} size={18} /> : <span style={{ color: C.textMuted, fontSize: 14 }}>🔊 …</span>}
+          </div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+          <div style={{ background: `${C.indigo}0E`, border: `1px solid ${C.indigo}33`, borderRadius: 12, padding: '10px 14px', maxWidth: '85%', minHeight: 24 }}>
+            {showText ? <TappableJp text={t.answer} size={18} /> : <span style={{ color: C.textMuted, fontSize: 14 }}>🔊 …</span>}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 14, justifyContent: 'center', marginBottom: 8 }}>
+          <button onClick={() => setReplay(r => r + 1)} style={{ background: 'none', border: 'none', fontSize: 13, cursor: 'pointer', color: C.textMuted }}>🔊 nochmal hören</button>
+          {!showText && <button onClick={() => setShowText(true)} style={{ background: 'none', border: 'none', fontSize: 13, cursor: 'pointer', color: C.textMuted }}>👀 Text zeigen</button>}
+        </div>
+        <Btn onClick={next} style={{ width: '100%', marginTop: 8 }}>{last ? 'Zur Frage →' : 'Weiter →'}</Btn>
+      </div>
+    )
+  }
+
+  if (phase === 'question' && question) {
+    const revealed = picked != null
+    const right = revealed && picked === question.answer
+    const choose = o => { if (revealed) return; setPicked(o); if (o === question.answer) awardXp(XP_PER_CARD) }
+    return (
+      <div style={{ padding: 20 }}>
+        <UebenHead title={node.title} idx={turns.length - 1} total={turns.length} onClose={onClose} />
+        <p style={{ fontSize: 11, color: C.textMuted, letterSpacing: 1, margin: '0 0 6px' }}>HAST DU ES VERSTANDEN?</p>
+        <Card style={{ padding: '16px 18px', marginBottom: 14 }}>
+          <div style={{ fontSize: 16, fontWeight: 600, color: C.sumi, lineHeight: 1.5 }}>{question.prompt}</div>
+          <button onClick={() => speak(question.jp)} style={{ background: 'none', border: 'none', padding: '6px 0 0', cursor: 'pointer', fontSize: 13, color: C.indigo, fontFamily: 'inherit' }}>🔊 Antwort anhören</button>
+        </Card>
+        <div style={{ display: 'grid', gap: 8 }}>
+          {question.options.map(o => {
+            const fb = feedbackColor(!revealed ? 'neutral' : o === question.answer ? 'correct' : o === picked ? 'wrong' : 'neutral')
+            return (
+              <button key={o} onClick={() => choose(o)} disabled={revealed}
+                style={{ padding: '12px 14px', borderRadius: 10, border: `2px solid ${fb.border}`, background: fb.bg,
+                  fontSize: 15, color: C.sumi, textAlign: 'left', cursor: revealed ? 'default' : 'pointer', fontFamily: 'inherit' }}>„{o}"</button>
+            )
+          })}
+        </div>
+        {revealed && (
+          <>
+            <p style={{ marginTop: 12, fontWeight: 600, color: right ? C.matcha : C.shu }}>{right ? '✓ Gut zugehört!' : `✗ Gemeint war: „${question.answer}"`}</p>
+            <div style={{ background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 10, padding: '10px 12px', marginTop: 6 }}>
+              <div style={{ fontSize: 11, color: C.textMuted, letterSpacing: 1, marginBottom: 6 }}>DIE ANTWORT · WÖRTER ANTIPPEN</div>
+              <TappableJp text={question.jp} size={18} />
+            </div>
+            <Btn onClick={() => { stopSpeaking(); setPhase('done') }} style={{ width: '100%', marginTop: 12 }}>Weiter →</Btn>
+          </>
+        )}
+      </div>
+    )
+  }
+
+  // Ende: Hören zählt nicht als Abschluss – die Szene selbst ist der nächste Schritt.
+  const right = question && picked === question.answer
+  return (
+    <div style={{ padding: 20 }}>
+      <UebenHead title={node.title} idx={turns.length - 1} total={turns.length} onClose={onClose} />
+      <Card style={{ textAlign: 'center', padding: '28px 18px' }}>
+        <div style={{ fontSize: 44 }}>👂</div>
+        <p style={{ fontWeight: 600, fontSize: 18, color: C.sumi, margin: '8px 0 2px' }}>{right ? 'Gut zugehört!' : 'Einmal gehört'}</p>
+        <p style={{ color: C.textMuted, fontSize: 13, lineHeight: 1.6, margin: '6px 0 0' }}>
+          {right ? `Die Frage hast du richtig beantwortet · +${XP_PER_CARD} XP. ` : ''}{onScript && 'Jetzt bist du dran: In der Szene antwortest du selbst.'}
+        </p>
+      </Card>
+      {onScript && <Btn onClick={onScript} style={{ width: '100%', marginTop: 16 }}>Jetzt die Szene spielen →</Btn>}
+      <Btn onClick={onClose} variant={onScript ? 'ghost' : 'primary'} style={{ width: '100%', marginTop: onScript ? 8 : 16 }}>{backLabel}</Btn>
     </div>
   )
 }

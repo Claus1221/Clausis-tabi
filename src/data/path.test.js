@@ -5,7 +5,9 @@ import { WORD_BLOCKS } from './words.js'
 import { GRAMMAR } from './grammar.js'
 import { CHAPTERS } from './chapters.js'
 import { DIALOGS } from './dialogs.js'
+import { TALK_BY_ID, TALK_BY_SCENE } from './talks.js'
 import { dialogRequirements } from '../lib/dialog.js'
+import { pathNodeMeta, stationStates, mapStates } from '../lib/path.js'
 import { SCENE_THEME_NAMES } from '../lib/scene.jsx'
 
 // Integritätstests des Reise-Pfads. Der Lernstand hängt an Stations-IDs
@@ -38,7 +40,7 @@ const SOURCES = {
   dialog: DIALOGS.filter(d => d.id).map(d => d.id), // Abschnitts-Überschriften haben keine id
 }
 const GOALS = ['fuji']
-const TALK_IDS = DIALOGS.filter(d => d.id).map(d => `t-${d.id}`)
+const TALK_IDS = Object.keys(TALK_BY_ID)
 
 describe('PATH: Integrität', () => {
   it('der ID-Schnappschuss ist vollständig enthalten', () => {
@@ -71,6 +73,57 @@ describe('PATH: Integrität', () => {
     // Talks werden im Üben-Tab abgeschlossen; als Pflicht-Station würden sie den Pfad
     // aus der Reihenfolge bringen (lib/path.js zählt sie ohnehin nicht zum Stand).
     for (const n of stations.filter(n => n.type === 'talk')) expect(n.optional, n.id).toBe(true)
+  })
+
+  it("Talk-Knoten: direkt nach jeder Szene mit freiem Gespräch, ID wie in data/talks.js", () => {
+    // Stufe 6: Das freie Gespräch wird ein optionaler Knoten auf der Reise.
+    PATH.forEach((n, i) => {
+      if (n.type !== 'dialog') return
+      const talk = TALK_BY_SCENE[n.id]
+      const next = PATH[i + 1]
+      if (talk) expect(next, n.id).toEqual({ type: 'talk', id: talk.id, optional: true })
+      else expect(next?.type, n.id).not.toBe('talk')
+    })
+    // … und jeder Talk-Knoten gehört zu genau der Szene davor.
+    PATH.forEach((n, i) => {
+      if (n.type !== 'talk') return
+      expect(PATH[i - 1].type, n.id).toBe('dialog')
+      expect(TALK_BY_ID[n.id].sceneId, n.id).toBe(PATH[i - 1].id)
+    })
+    expect(stations.filter(n => n.type === 'talk')).toHaveLength(Object.keys(TALK_BY_SCENE).length)
+  })
+
+  it('Talk-Knoten haben ein eigenes Gesicht und den Gesprächstitel', () => {
+    const meta = pathNodeMeta({ type: 'talk', id: 't-d2' })
+    expect(meta).toEqual({ face: '談', label: TALK_BY_ID['t-d2'].title, kind: 'Gespräch frei' })
+  })
+
+  it('Talk-Knoten blockieren nie: ohne jedes freie Gespräch ist der ganze Pfad erledigbar', () => {
+    // Alles außer den Talks erledigt → kein Knoten ist current oder locked.
+    const prog = { completedLessons: [], completedWordBlocks: [], completedGrammar: [], completedChapters: [], completedDialogs: [] }
+    const field = { kana: 'completedLessons', word: 'completedWordBlocks', grammar: 'completedGrammar', chapter: 'completedChapters', dialog: 'completedDialogs' }
+    for (const n of stations) if (field[n.type]) prog[field[n.type]].push(n.id)
+    const s = stationStates(PATH, prog)
+    expect(s.filter(x => x === 'current' || x === 'locked')).toEqual([])
+    PATH.forEach((n, i) => { if (n.type === 'talk') expect(s[i], n.id).toBe('open') })
+  })
+
+  it('Karte: Talk-Knoten wirken gesperrt, solange ihre Szene gesperrt ist (Logik bleibt open)', () => {
+    const empty = { completedLessons: [], completedWordBlocks: [], completedGrammar: [], completedChapters: [], completedDialogs: [] }
+    const s = stationStates(PATH, empty)
+    const shown = mapStates(PATH, s)
+    PATH.forEach((n, i) => {
+      if (n.type !== 'talk') { expect(shown[i]).toBe(s[i]); return }
+      expect(s[i], n.id).toBe('open')                      // Logik: blockiert nie
+      expect(shown[i], n.id).toBe(s[i - 1] === 'locked' ? 'locked' : 'open')
+    })
+    // Neuling: alle Talks liegen hinter gesperrten Szenen → auf der Karte gesperrt.
+    PATH.forEach((n, i) => { if (n.type === 'talk' && s[i - 1] === 'locked') expect(shown[i]).toBe('locked') })
+    expect(PATH.some((n, i) => n.type === 'talk' && shown[i] === 'locked')).toBe(true)
+    // Erledigte Talks bleiben erledigt.
+    const i = PATH.findIndex(n => n.type === 'talk')
+    const withDone = mapStates(PATH, s.map((x, k) => (k === i ? 'done' : x)))
+    expect(withDone[i]).toBe('done')
   })
 
   it('keine Stations-ID doppelt (auch nicht typübergreifend)', () => {

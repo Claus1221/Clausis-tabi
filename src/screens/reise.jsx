@@ -9,18 +9,19 @@ import { STORY_TOKENS, CHAPTER_BY_ID } from '../data/chapters.js'
 import { PATH } from '../data/path.js'
 import { XP_PER_KANA, XP_PER_CARD, XP_PER_WORD, XP_PER_GRAMMAR, XP_PER_CHAPTER, XP_PER_DIALOG, XP_PER_TALK } from '../lib/xp.js'
 import { DIALOGS } from '../data/dialogs.js'
+import { TALK_BY_ID } from '../data/talks.js'
 import { speak } from '../lib/speech.js'
 import { hasApiKey } from '../lib/claude.js'
 import { srsItemInfo, cardDirection, shuffled, feedbackColor } from '../lib/srs.js'
-import { chapterSrsKeys, newChapterWords, chapterStarsShown, computeAllChapterStars, shouldTypeSentence } from '../lib/chapters.js'
+import { chapterSrsKeys, newChapterWords, chapterStarsShown, computeAllChapterStars, shouldTypeSentence, chapterFlowStart, chapterFlowStep, chapterFlowAnswer, chapterFlowAdvance, chapterFlowIsLast } from '../lib/chapters.js'
 import { comebackOpenDeck, backlogKeys, strongWorldDueKeys } from '../lib/reviewPlan.js'
 import { comebackState, comebackSteps, nextComebackStep, recapBeats, lastMasteredScene, buildQuickTest, scoreQuickTest, etappeStatusPatch, refreshWorlds, quickTestDone, comebackMemoSteps, comebackSceneScaffold } from '../lib/comeback.js'
 import { nextAction, stationCardSummary } from '../lib/today.js'
-import { talkForScene } from '../lib/talk.js'
+import { talkForScene, talkGate } from '../lib/talk.js'
 import { grammarKey, grammarKeys } from '../lib/grammarSrs.js'
 import { renderFuri, furiPlain } from '../lib/furigana.jsx'
 import { sceneTorii, buildBackdrop, roadPath, STATE_PALETTE } from '../lib/scene.jsx'
-import { isNodeDone, pathNodeMeta, stationStates, layoutMap, goalStars, PLAYABLE_STATES, LAYOUT } from '../lib/path.js'
+import { isNodeDone, isRequiredStation, pathNodeMeta, stationStates, mapStates, layoutMap, goalStars, PLAYABLE_STATES, LAYOUT } from '../lib/path.js'
 import { Emoji, Btn, Stars } from '../components/ui.jsx'
 import { DrawCanvas } from '../components/kana.jsx'
 import { KanjiOrigin, StoryLine } from '../components/japanese.jsx'
@@ -51,6 +52,8 @@ function writeMemo(at, memo) {
 // ─── Geschichts-Kapitel: Übungs-Schritte + Player ────────────────────────────
 
 // Auswahl-Übung (deckt tap/sign/listen/dialog/gap/tf ab): Reiz + Optionen + Auflösung.
+// onSolved(ok): ok = beim ersten (einzigen) Versuch richtig – ChapterPlayer sammelt
+// die falschen für den Nochmal-Block.
 function ChoiceStep({ step, onSolved }) {
   const { awardXp } = useContext(ProgressCtx)
   const [ans, setAns] = useState(null)
@@ -70,7 +73,7 @@ function ChoiceStep({ step, onSolved }) {
 
   useEffect(() => { if (step.kind === 'audio') speak(step.say) }, []) // eslint-disable-line
 
-  const choose = (v) => { if (revealed) return; setAns(v); if (v === answerValue) awardXp(XP_PER_CARD); onSolved() }
+  const choose = (v) => { if (revealed) return; setAns(v); const ok = v === answerValue; if (ok) awardXp(XP_PER_CARD); onSolved(ok) }
 
   // Feedback-Glosse (Deutsch ERST hier): Schrift — „Bedeutung".
   let gloss = ''
@@ -183,20 +186,37 @@ function TraceStep({ step }) {
 
 
 // Spielt ein Geschichts-Kapitel: Erzählbeats + abwechslungsreiche Übungen.
-function ChapterPlayer({ chapter, alreadyDone, onComplete, onClose }) {
+// Fehler haben Folgen: Bewertete Schritte (Auswahl, Satzbau) melden, ob sie beim ersten
+// Versuch saßen; die falschen kommen am Ende als „Nochmal“-Block (höchstens 3,
+// lib/chapters.js: chapterFlow*). Erst danach der Abschluss. Sterne und Abschluss-XP
+// ändert der Block nicht (Sterne messen den Wiederholungsplan, nicht diese Runde).
+export function ChapterPlayer({ chapter, alreadyDone, onComplete, onClose }) {
   const { progress: userProg } = useContext(ProgressCtx)
-  const [step, setStep] = useState(0)
+  const [flow, setFlow] = useState(chapterFlowStart)
   const [solved, setSolved] = useState(false)
-  const [finished, setFinished] = useState(false)
   const steps = chapter.steps
-  const cur = steps[step]
   const total = steps.length
+  const finished = flow.finished
+  const inRetry = flow.round === 'retry'
+  const stepIdx = chapterFlowStep(flow)
+  const cur = steps[stepIdx]
   const noGate = cur.kind === 'story' || cur.kind === 'intro' || cur.kind === 'trace'
   const canContinue = noGate || solved
-  const isLastStep = step === total - 1
-  const progress = Math.round(((finished ? total : step) / total) * 100)
+  const isLastStep = chapterFlowIsLast(flow, total)
+  // Fortschritt über beide Runden: erste Runde + Nochmal-Block.
+  const allSteps = total + flow.retry.length
+  const doneSteps = finished ? allSteps : inRetry ? total + flow.pos : flow.step
+  const progress = Math.round((doneSteps / allSteps) * 100)
+  // Schlüssel je gespielter Position: derselbe Schritt im Nochmal-Block startet frisch.
+  const stepKey = inRetry ? `r${flow.pos}` : `m${flow.step}`
 
-  const advance = () => { if (isLastStep) { setFinished(true); return } setStep(s => s + 1); setSolved(false) }
+  const onSolved = ok => { setSolved(true); setFlow(f => chapterFlowAnswer(f, ok !== false)) }
+  // Wer einen bewerteten Schritt ohne Antwort überspringt, bekommt ihn ebenfalls nochmal.
+  const advance = () => {
+    const skipped = !noGate && !solved
+    setFlow(f => chapterFlowAdvance(skipped ? chapterFlowAnswer(f, false) : f, total))
+    setSolved(false)
+  }
 
   let content
   if (finished) {
@@ -235,13 +255,24 @@ function ChapterPlayer({ chapter, alreadyDone, onComplete, onClose }) {
       </div>
     )
   } else if (cur.kind === 'intro') {
-    content = <IntroStep key={step} step={cur} />
+    content = <IntroStep key={stepKey} step={cur} />
   } else if (cur.kind === 'trace') {
-    content = <TraceStep key={step} step={cur} />
+    content = <TraceStep key={stepKey} step={cur} />
   } else if (cur.kind === 'build') {
-    content = <BuildStep key={step} step={cur} typed={shouldTypeSentence(cur.answer.join(''), userProg)} onSolved={() => setSolved(true)} />
+    content = <BuildStep key={stepKey} step={cur} typed={shouldTypeSentence(cur.answer.join(''), userProg)} onSolved={onSolved} />
   } else {
-    content = <ChoiceStep key={step} step={cur} onSolved={() => setSolved(true)} />
+    content = <ChoiceStep key={stepKey} step={cur} onSolved={onSolved} />
+  }
+  // Im Nochmal-Block: kurzer Hinweis über dem Schritt.
+  if (inRetry && !finished) {
+    content = (
+      <>
+        <div data-testid="chapter-retry" style={{ background: `${C.shu}0E`, border: `1px solid ${C.shu}33`, borderRadius: 12, padding: '10px 14px', marginBottom: 16, fontSize: 13, color: C.sumi, lineHeight: 1.5 }}>
+          🔁 <b>Nochmal ({flow.pos + 1}/{flow.retry.length}):</b> Das hat vorhin noch nicht geklappt – probier es gleich noch einmal.
+        </div>
+        {content}
+      </>
+    )
   }
 
   return (
@@ -555,7 +586,8 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
     try { currentRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) } catch (e) { /* egal */ }
   }
 
-  const contentNodes = PATH.filter(n => n.type && n.type !== 'goal')
+  // Nur Pflicht-Stationen zählen (optionale Talk-Knoten nicht – sie blockieren nichts).
+  const contentNodes = PATH.filter(isRequiredStation)
   const doneCount = contentNodes.filter(n => isNodeDone(n, progress)).length
 
   // Ablauf-Schritte, die es für diesen Lernstand gibt, und der nächste offene.
@@ -585,7 +617,9 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
 
   // ─ Szene des Ablaufs: die zuletzt gemeisterte noch einmal, bevorzugt gesprochen
   //   (ohne Spracherkennung wie gewohnt antippen), ohne Abschluss-Bonus. Hilfe-Stufe wie
-  //   beim letzten Mal bzw. nach langer Pause eine leichter – nicht schwerer. ─
+  //   beim letzten Mal bzw. nach langer Pause eine leichter – nicht schwerer. Der Schritt
+  //   gilt am Ende jeder Runde als erledigt, auch unter 2/3 („Fast!“): Der Ablauf geht
+  //   weiter, gebucht wird ohnehin nichts (alreadyDone). ─
   if (cbOverlay === 'scene' && lastScene) {
     return (
       <DialogPlay node={lastScene} alreadyDone preferSpeak onComplete={() => {}} backLabel="Zurück zum Wiedereinstieg →"
@@ -644,7 +678,9 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
       const node = DIALOGS.find(d => d.id === active.id)
       const already = (progress.completedDialogs || []).includes(active.id)
       // Wie im Üben-Tab (Situationen): Ist das freie Gespräch zu dieser Szene spielbar,
-      // bietet der Abschluss es als nächste Stufe an.
+      // bietet der Abschluss es als nächste Stufe an (DialogPlay zeigt es nur nach einer
+      // gemeisterten Runde – dann ist talkGate offen). Ohne Key bleibt der Knopf weg; der
+      // Talk-Knoten auf der Karte erklärt, was fehlt.
       const follow = talkForScene(active.id)
       return (
         <DialogPlay node={node} alreadyDone={already} onClose={close} backLabel="Zurück zur Reise →"
@@ -654,7 +690,7 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
     }
   }
 
-  // ─ Freies Gespräch (Heute-Kopf „Frei sprechen“ bzw. Anschluss an eine Szene) ─
+  // ─ Freies Gespräch (Heute-Kopf „Frei sprechen“, Talk-Knoten bzw. Anschluss an eine Szene) ─
   if (talk) {
     return <TalkPlay talk={talk} alreadyDone={(progress.completedTalks || []).includes(talk.id)}
       onComplete={() => completeTalk(talk.id, XP_PER_TALK)}
@@ -671,7 +707,8 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
   // lib/path.js. Der Gipfel (goal) leuchtet, sobald alles VOR ihm geschafft ist.
   const R = LAYOUT.R
   const states = stationStates(PATH, progress)
-  const { laid, headers, bands, trackH } = layoutMap(PATH, states)
+  // Talk-Knoten zeichnen sich gesperrt, solange ihre Szene noch nicht erreicht ist.
+  const { laid, headers, bands, trackH } = layoutMap(PATH, mapStates(PATH, states))
   const road = roadPath(laid.map(n => [n.x, n.y]))
   const goal = laid.find(n => n.node.type === 'goal')
   const current = laid.find(n => n.state === 'current')   // nächste offene Station
@@ -706,8 +743,11 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
           }} />
       )}
       {sheet && (
-        <StationSheet node={sheet} progress={progress}
-          onReplay={() => { setActive(sheet); setSheet(null) }}
+        <StationSheet node={sheet} progress={progress} aiReady={aiReady}
+          onReplay={() => {
+            if (sheet.type === 'talk') { if (TALK_BY_ID[sheet.id]) setTalk(TALK_BY_ID[sheet.id]) } else setActive(sheet)
+            setSheet(null)
+          }}
           onPractice={() => {
             setPractice(sheet.type === 'chapter'
               ? chapterPractice(CHAPTER_BY_ID[sheet.id])
@@ -791,7 +831,9 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
             const locked = !PLAYABLE_STATES.has(n.state)
             const catchUp = n.state === 'open' || n.state === 'waived' // nachholbar, sperrt nichts
             const isGoal = n.node.type === 'goal'
-            const Rr = isGoal ? 34 : R
+            // Freies Gespräch: kleiner, gestrichelt, „optional“ – sperrt nie etwas.
+            const isTalk = n.node.type === 'talk'
+            const Rr = isGoal ? 34 : isTalk ? 22 : R
             // Erledigte Stationen öffnen immer das StationSheet (Stand · Kurz üben ·
             // Nochmal erleben); alles andere Spielbare startet direkt. Die current-Station
             // ist immer direkt spielbar (keine Kapitel-Bremse mehr).
@@ -802,6 +844,14 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
             const onTap = () => {
               if (locked || isGoal) return
               if (n.state === 'done') { setSheet(n.node); return }
+              // Talk-Knoten: direkt ins Gespräch, wenn die Szene gemeistert und ein Key da
+              // ist – sonst erklärt das Sheet, was noch fehlt.
+              if (isTalk) {
+                const t = TALK_BY_ID[n.node.id]
+                if (t && aiReady && talkGate(t, progress).open) setTalk(t)
+                else setSheet(n.node)
+                return
+              }
               setActive(n.node)
             }
             return (
@@ -810,11 +860,11 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
                 <button onClick={onTap} disabled={locked || isGoal}
                   style={{
                     position: 'relative', width: 2 * Rr, height: 2 * Rr, borderRadius: '50%',
-                    background: bg, border: `3px solid ${edge}`, cursor: locked || isGoal ? 'default' : 'pointer',
+                    background: bg, border: `${isTalk ? 2 : 3}px ${isTalk && n.state !== 'done' ? 'dashed' : 'solid'} ${edge}`, cursor: locked || isGoal ? 'default' : 'pointer',
                     boxShadow: n.state === 'current' ? `0 0 0 6px ${C.shu}28` : 'none',
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0,
                   }}>
-                  <span style={{ fontFamily: JP, fontSize: isGoal ? 30 : 24, color: locked ? C.textMuted : catchUp ? C.sumi : '#fff', lineHeight: 1 }}>
+                  <span style={{ fontFamily: JP, fontSize: isGoal ? 30 : isTalk ? 18 : 24, color: locked ? C.textMuted : catchUp ? C.sumi : '#fff', lineHeight: 1 }}>
                     {locked ? '🔒' : meta.face}
                   </span>
                   {n.state === 'done' && (
@@ -835,9 +885,15 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
                 )}
                 {catchUp && (
                   <div style={{ marginTop: 2 }}>
-                    <span style={{ background: '#C9A040', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 9px', borderRadius: 10 }}>
-                      {n.state === 'waived' ? 'STEMPEL' : 'NEU'}
-                    </span>
+                    {isTalk ? (
+                      <span data-talk-node={n.node.id} style={{ background: 'rgba(239,235,224,0.85)', color: C.textMuted, border: `1px dashed ${C.textMuted}`, fontSize: 9, fontWeight: 700, padding: '1px 8px', borderRadius: 10 }}>
+                        OPTIONAL
+                      </span>
+                    ) : (
+                      <span style={{ background: '#C9A040', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 9px', borderRadius: 10 }}>
+                        {n.state === 'waived' ? 'STEMPEL' : 'NEU'}
+                      </span>
+                    )}
                   </div>
                 )}
                 {n.state === 'current' && (

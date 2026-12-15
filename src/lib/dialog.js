@@ -123,3 +123,79 @@ export function dialogShakyWords(node, progress) {
   return dialogRequirements(node).vocab
     .filter(w => srs[w] && (srs[w].interval || 0) < SRS_STAGE_BOUNDS[0])
 }
+
+// ─── Szenen-Stufen: gemeistert ab 2/3, Hörstufe ──────────────────────────────
+// Eine Szene gilt erst als gemeistert (completeDialog, damit auch talkGate), wenn
+// mindestens zwei Drittel der Antwortzüge beim ERSTEN Versuch passten. Wer durch-
+// klickt, bekommt „Fast!“ und eine zweite Runde mit voller Hilfe statt eines Hakens.
+// total 0 (Szene ohne Antwortzüge) → gemeistert, damit nichts hängen bleibt.
+export function sceneMastered(correct, total) {
+  if (!total) return true
+  return correct * 3 >= total * 2
+}
+
+// Fisher-Yates mit austauschbarem Zufall (deterministische Tests).
+function shuffleWith(list, rng) {
+  const a = [...list]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+// Züge einer Szene (Wiederholungs-Knoten: aus den Quellszenen).
+const sceneTurns = scene => scene?.turns || (scene?.from || []).flatMap(id => DIALOGS.find(d => d.id === id)?.turns || [])
+
+// Bedeutungen fast gleich? („Vielen Dank.“ ~ „Danke.“, „Was kostet das?“ ~ „Was
+// kostet das hier?“, „Ja, bitte.“ ~ „Ja, bitte sehr.“) – sonst stünden zwei richtige
+// Antworten zur Wahl und die zweite würde als falsch gewertet. Verglichen wird ohne
+// Groß-/Kleinschreibung, Satzzeichen und Füllwörter; enthält die eine die andere,
+// gelten sie als gleich (lieber ein Ablenker zu wenig verworfen als zwei richtige).
+const FILLER = new Set(['vielen', 'sehr', 'hier'])
+const normDe = de => (de || '').toLowerCase().replace(/[^a-zäöüß ]+/g, ' ')
+  .split(/\s+/).filter(w => w && !FILLER.has(w)).join(' ')
+function sameMeaning(a, b) {
+  const x = normDe(a), y = normDe(b)
+  return x === y || (!!x && !!y && (x.includes(y) || y.includes(x)))
+}
+
+// Hörstufe: EINE Verständnisfrage zu einer abgespielten Szene, automatisch aus den
+// vorhandenen Daten – ohne neue Inhalte. Ein Antwortzug wird gewählt und nur auf
+// Japanisch vorgespielt; gefragt ist, was er auf Deutsch bedeutet (answerDe). Die
+// deutsche NPC-Zeile steht bewusst NICHT im Prompt – sonst ergäbe sich die richtige
+// Antwort aus der deutschen Logik, ganz ohne Zuhören. Ablenker sind die Bedeutungen
+// der ANDEREN Züge derselben Szene (die hat man gerade gehört – man muss den Satz
+// wiedererkennen), ohne Doppelte und ohne Fast-Synonyme; reicht das nicht, kommen
+// Bedeutungen aus anderen Szenen dazu.
+// → { prompt, jp, npc, npcDe, options (4, gemischt), answer, turnIndex } oder null
+export function listenQuestion(scene, rng = Math.random) {
+  const turns = sceneTurns(scene)
+  const usable = turns.map((t, i) => ({ t, i })).filter(x => x.t.answer && x.t.answerDe)
+  if (!usable.length) return null
+  const pick = usable[Math.min(usable.length - 1, Math.floor(rng() * usable.length))]
+  const answer = pick.t.answerDe
+  const chosen = [answer]
+  const take = list => {
+    for (const t of list) {
+      if (chosen.length >= 4) return
+      if (!t?.answerDe || t.answer === pick.t.answer) continue
+      if (chosen.some(de => sameMeaning(de, t.answerDe))) continue
+      chosen.push(t.answerDe)
+    }
+  }
+  take(shuffleWith(turns.filter((_, i) => i !== pick.i), rng))
+  if (chosen.length < 4) {
+    const own = new Set(turns)
+    take(shuffleWith(DIALOGS.filter(d => d.turns).flatMap(d => d.turns).filter(t => !own.has(t)), rng))
+  }
+  return {
+    prompt: 'Was bedeutet diese Antwort? Hör genau hin.',
+    jp: pick.t.answer,
+    npc: pick.t.npc,
+    npcDe: pick.t.de,
+    options: shuffleWith(chosen, rng),
+    answer,
+    turnIndex: pick.i,
+  }
+}

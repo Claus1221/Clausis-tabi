@@ -8,8 +8,12 @@
 // Wortschatz-Grenze kommt aus `reiseVocab` (lib/dialog.js): was die erledigten
 // Wort-Blöcke und Kapitel der Reise lehren – eine Quelle der Wahrheit.
 import { DIALOGS, DIALOG_LEX } from '../data/dialogs.js'
-import { TALK_BY_SCENE } from '../data/talks.js'
+import { TALK_BY_SCENE, TALK_BY_ID } from '../data/talks.js'
+import { GRAMMAR } from '../data/grammar.js'
+import { localDateTime } from '../useProgress.js'
+import { XP_PER_TALK } from './xp.js'
 import { lexKeysIn, reiseVocab } from './dialog.js'
+import { grammarKey } from './grammarSrs.js'
 
 // Erster „Zug" der lernenden Person: Es gibt noch nichts zu antworten – die KI
 // soll das Gespräch von sich aus eröffnen. Die Anthropic-API verlangt eine
@@ -21,7 +25,9 @@ export const OPENER_CUE = '(Die lernende Person betritt die Szene und wartet. Er
 export const FALLBACK_CLOSING = { npc: 'すみません、では また あとで。', de: 'Entschuldigung, dann bis später.' }
 
 // ─── Freischaltung ───────────────────────────────────────────────────────────
-// Ein freies Gespräch öffnet erst, wenn seine geskriptete Szene gemeistert ist.
+// Ein freies Gespräch öffnet erst, wenn seine geskriptete Szene gemeistert ist
+// (completedDialogs – seit Stufe 6 erst ab 2/3 richtigen Antworten, lib/dialog.js:
+// sceneMastered; ältere Abschlüsse bleiben gültig).
 // Damit ist garantiert, dass Situations-Skript und Kernwortschatz sitzen, bevor
 // es ohne Netz losgeht. (Key- und Mikrofon-Prüfung macht die UI – die gehören
 // nicht in die Logik-Schicht.)
@@ -30,7 +36,7 @@ export function talkGate(talk, progress) {
   const done = progress?.completedDialogs || []
   if (!done.includes(talk.sceneId)) {
     const scene = DIALOGS.find(d => d.id === talk.sceneId)
-    return { open: false, reason: `Erst die Szene „${scene?.title || talk.sceneId}" meistern.` }
+    return { open: false, reason: `Erst die Szene „${scene?.title || talk.sceneId}" meistern (zwei Drittel richtig).` }
   }
   return { open: true, reason: null }
 }
@@ -107,7 +113,8 @@ export function buildTalkSystem(talk, vocabList, opts = {}) {
     promptHead(talk, vocabList),
     '',
     ...(talk.grammarFocus ? focusBlock(talk.grammarFocus) : []),
-    ...(withComplication ? [
+    // Grammatik-Gespräche (grammarTalk) haben keine Wendung – dann auch kein leerer Block.
+    ...(withComplication && !talk.complication ? [] : withComplication ? [
       'DEINE GEHEIME WENDUNG: ' + talk.complication,
       'Spiele sie im Mittelteil des Gesprächs aus – nicht im ersten Zug. Verrate nie,',
       'dass es sich um eine vorbereitete Wendung handelt.',
@@ -232,7 +239,7 @@ export function buildDebriefPrompt(talk, turns) {
 export function grammarTalk(topic) {
   if (!topic) return null
   return {
-    id: 'gt-' + topic.id,
+    id: grammarTalkId(topic.id),
     grammarFocus: topic,
     title: topic.title,
     emoji: 'speech',
@@ -258,4 +265,46 @@ function focusBlock(topic) {
     'sie hört. Sprich nie über die Regel; das Gespräch bleibt ein Gespräch.',
     'Hat sie die Struktur dreimal sinnvoll verwendet, verabschiede dich und setze "done": true.',
   ]
+}
+
+// ─── Grammatik sprechen: gespeichert als 'gt-<themaId>' ──────────────────────
+// Ein Grammatik-Gespräch landet wie ein Szenen-Gespräch in completedTalks, aber mit
+// eigenem Präfix: So bleibt es von den freien Gesprächen der Szenen ('t-dX', data/
+// talks.js) unterscheidbar (Zähler in Mein Japanisch, Talk-Knoten der Reise).
+export const GRAMMAR_TALK_PREFIX = 'gt-'
+export const grammarTalkId = topicId => GRAMMAR_TALK_PREFIX + topicId
+export const isGrammarTalkId = id => typeof id === 'string' && id.startsWith(GRAMMAR_TALK_PREFIX)
+
+// Gemeisterte freie Gespräche zu Szenen (ohne Grammatik-Gespräche, ohne Unbekanntes).
+export function sceneTalksDone(progress) {
+  return (progress?.completedTalks || []).filter(id => TALK_BY_ID[id]).length
+}
+
+// Ziel eines Grammatik-Gesprächs erreicht: Abschluss + XP_PER_TALK nur beim ersten
+// Mal. Die Zug-XP bucht TalkPlay selbst (screens/talk.jsx) – hier nur der Bonus.
+// → { id, complete (completeTalk aufrufen?), xp (Bonus) }
+export function grammarTalkReward(progress, topicId, reachedGoal) {
+  const id = grammarTalkId(topicId)
+  const first = !!reachedGoal && !(progress?.completedTalks || []).includes(id)
+  return { id, complete: first, xp: first ? XP_PER_TALK : 0 }
+}
+
+// Ergebnis eines Grammatik-Gesprächs als Bewertung der Grammatik-Karte g:<themaId>:
+// Qualität 4 bei erreichtem Ziel, sonst 2. Nur wenn mindestens ein eigener Zug
+// gesprochen wurde (ein sofort abgebrochenes Gespräch sagt nichts) und nur für ein
+// gelerntes Thema, dessen Karte schon im Plan steht – es wird nie eine Karte
+// angelegt (die plant die Reise selbst ein, screens/reise.jsx: grammarKeys).
+// Wie überall gilt „nur fällig bewegt den Plan nach oben“ (hooks/useReview.js): Eine
+// 4 auf eine nicht fällige Karte würde das Intervall außer der Reihe hochpumpen und
+// entfällt. Eine 2 (Ziel verfehlt) zählt immer – sie ist echte Information.
+// → { key, quality } oder null (nichts bewerten)
+export function grammarTalkRating(progress, topicId, { reachedGoal, userTurns = 0, now = new Date() } = {}) {
+  if (!(userTurns > 0)) return null
+  if (!GRAMMAR.some(g => g.id === topicId)) return null
+  if (!(progress?.completedGrammar || []).includes(topicId)) return null
+  const key = grammarKey(topicId)
+  const entry = (progress?.srs || {})[key]
+  if (!entry || entry.due == null) return null
+  if (!reachedGoal) return { key, quality: 2 }
+  return entry.due <= localDateTime(now) ? { key, quality: 4 } : null
 }

@@ -74,3 +74,47 @@ export function weakChapterList(progress) {
     .sort((a, b) => chapterStarsShown(a, progress) - chapterStarsShown(b, progress))
 }
 export const BRAKE_LIMIT = 2
+
+// ─── Kapitel-Ablauf mit „Nochmal“-Block ──────────────────────────────────────
+// Fehler haben Folgen: Was beim ersten Versuch daneben ging, kommt am Kapitelende
+// noch einmal – höchstens RETRY_MAX Schritte (die ersten falschen), damit das Ende
+// kein zweites Kapitel wird. Erst danach kommt der Abschluss. Die Sterne berührt das
+// nicht: Sie messen den Wiederholungsplan (chapterStars), nicht die Antworten im Kapitel.
+// Reiner Zustand (screens/reise.jsx: ChapterPlayer hält ihn in useState):
+//   { round: 'main' | 'retry', step, missed, retry, pos, finished }
+export const RETRY_MAX = 3
+
+export function chapterFlowStart() {
+  return { round: 'main', step: 0, missed: [], retry: [], pos: 0, finished: false }
+}
+
+// Index des Schritts, der gerade gespielt wird (im Nochmal-Block aus `retry`).
+export function chapterFlowStep(state) {
+  return state.round === 'retry' ? state.retry[state.pos] : state.step
+}
+
+// Antwort auf den aktuellen Schritt melden. Nur der ERSTE Versuch in der ersten Runde
+// zählt – im Nochmal-Block wird nichts mehr gesammelt.
+export function chapterFlowAnswer(state, ok) {
+  if (ok || state.round !== 'main' || state.finished || state.missed.includes(state.step)) return state
+  return { ...state, missed: [...state.missed, state.step] }
+}
+
+// Weiter. Am Ende der ersten Runde: Nochmal-Block, falls etwas daneben ging, sonst fertig.
+export function chapterFlowAdvance(state, total) {
+  if (state.finished) return state
+  if (state.round === 'main') {
+    if (state.step < total - 1) return { ...state, step: state.step + 1 }
+    const retry = state.missed.slice(0, RETRY_MAX)
+    return retry.length ? { ...state, round: 'retry', retry, pos: 0 } : { ...state, finished: true }
+  }
+  if (state.pos < state.retry.length - 1) return { ...state, pos: state.pos + 1 }
+  return { ...state, finished: true }
+}
+
+// Ist der aktuelle Schritt der letzte vor dem Abschluss? (Knopftext „… abschließen“)
+// In der ersten Runde nur, wenn bisher nichts daneben ging – sonst folgt ja noch der Block.
+export function chapterFlowIsLast(state, total) {
+  if (state.round === 'retry') return state.pos === state.retry.length - 1
+  return state.step === total - 1 && !state.missed.length
+}

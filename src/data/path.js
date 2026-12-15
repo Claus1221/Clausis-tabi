@@ -6,8 +6,11 @@
 //
 // Überschrift: { world, sub, theme } – theme = Kulisse der Welt (lib/scene.jsx:
 // SCENE_THEME_NAMES: country | mountain | city | garden). Station: { type, id } mit
-// type 'kana' | 'word' | 'grammar' | 'chapter' | 'dialog' | 'goal' (optional: true =
-// blockiert nie). IDs NIE umbenennen oder löschen – der Lernstand hängt an ihnen
+// type 'kana' | 'word' | 'grammar' | 'chapter' | 'dialog' | 'talk' | 'goal' (optional:
+// true = blockiert nie). 'talk' = freies KI-Gespräch direkt nach seiner Szene (ID wie in
+// data/talks.js, 't-<Szenen-ID>'), immer optional: Es braucht einen eigenen API-Key und
+// zählt weder zum Stand noch als Hauptstation (lib/path.js, lib/today.js). IDs NIE
+// umbenennen oder löschen – der Lernstand hängt an ihnen
 // (Schnappschuss in path.test.js). Umsortieren ist erlaubt: was vor den bisherigen
 // Stand rückt, wird 'open' statt 'current' (lib/path.js: stationStates).
 export const PATH = [
@@ -34,6 +37,7 @@ export const PATH = [
   { type: 'word', id: 'wb1' },
   { type: 'chapter', id: 'c3' },
   { type: 'dialog', id: 'd1' },
+  { type: 'talk', id: 't-d1', optional: true },
   { world: 'カタカナ・一', sub: 'Die zweite Schrift', theme: 'mountain' },
   { type: 'kana', id: 'k1' },
   { type: 'kana', id: 'k2' },
@@ -62,21 +66,27 @@ export const PATH = [
   { world: '東京・一', sub: 'Ankunft in Tokyo', theme: 'city' },
   { type: 'chapter', id: 'c7' },
   { type: 'dialog', id: 'd2' },
+  { type: 'talk', id: 't-d2', optional: true },
   { type: 'dialog', id: 'd3' },
+  { type: 'talk', id: 't-d3', optional: true },
   { type: 'dialog', id: 'dr1' },
   { world: '東京・二', sub: 'Essen & Einkaufen', theme: 'city' },
   { type: 'chapter', id: 'c8' },
   { type: 'grammar', id: 'g25' },
   { type: 'dialog', id: 'd4' },
+  { type: 'talk', id: 't-d4', optional: true },
   { type: 'chapter', id: 'c9' },
   { type: 'grammar', id: 'g24' },
   { type: 'dialog', id: 'd5' },
+  { type: 'talk', id: 't-d5', optional: true },
   { type: 'dialog', id: 'dr2' },
   { world: '東京・三', sub: 'Unterwegs & Sehenswürdiges', theme: 'city' },
   { type: 'chapter', id: 'c10' },
   { type: 'dialog', id: 'd7' },
+  { type: 'talk', id: 't-d7', optional: true },
   { type: 'chapter', id: 'c11' },
   { type: 'dialog', id: 'd6' },
+  { type: 'talk', id: 't-d6', optional: true },
   { type: 'chapter', id: 'c12' },
   { type: 'grammar', id: 'g29' },
   { world: '東京・四', sub: 'Richtungen & Lage', theme: 'garden' },
@@ -90,6 +100,7 @@ export const PATH = [
   { type: 'grammar', id: 'g23' },
   { type: 'chapter', id: 'c15' },
   { type: 'dialog', id: 'd8' },
+  { type: 'talk', id: 't-d8', optional: true },
   { world: '友達・一', sub: 'Ein bekanntes Gesicht', theme: 'garden' },
   { type: 'grammar', id: 'g12' },
   { type: 'chapter', id: 'c17' },
@@ -130,5 +141,6 @@ export const PATH = [
   { type: 'grammar', id: 'g31' },
   { world: 'さよなら', sub: 'Abschied', theme: 'country' },
   { type: 'dialog', id: 'd9' },
+  { type: 'talk', id: 't-d9', optional: true },
   { type: 'chapter', id: 'c16' },
 ]

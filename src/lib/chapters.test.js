@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { weakChapterList, chapterSrsKeys, newChapterWords, learnedChapterWords, BRAKE_LIMIT } from './chapters.js'
+import { chapterFlowStart, chapterFlowStep, chapterFlowAnswer, chapterFlowAdvance, chapterFlowIsLast, RETRY_MAX } from './chapters.js'
 import { CHAPTERS } from '../data/chapters.js'
 
 const c1 = CHAPTERS[0], c2 = CHAPTERS[1]
@@ -73,5 +74,64 @@ describe('learnedChapterWords (Kapitel-Vokabeln für die Wiederholungs-Stapel)',
     ;[...chapterSrsKeys(c1), ...chapterSrsKeys(c2)].forEach(k => { srs[k] = { interval: 1, reps: 1, ease: 2.5, due: '2099-01-01' } })
     const out = learnedChapterWords({ completedChapters: [c1.id, c2.id], srs })
     expect(out.length).toBe(new Set([...chapterSrsKeys(c1), ...chapterSrsKeys(c2)]).size)
+  })
+})
+
+
+// Spielt ein Kapitel mit `total` Schritten durch; wrong = Schritte, die beim ersten
+// Versuch falsch sind. → Liste der gespielten Schritt-Indizes bis zum Abschluss.
+function playThrough(total, wrong = [], wrongInRetry = []) {
+  let s = chapterFlowStart()
+  const played = []
+  for (let guard = 0; guard < 100 && !s.finished; guard++) {
+    const i = chapterFlowStep(s)
+    played.push(i)
+    const ok = s.round === 'main' ? !wrong.includes(i) : !wrongInRetry.includes(i)
+    s = chapterFlowAnswer(s, ok)
+    s = chapterFlowAdvance(s, total)
+  }
+  return { played, state: s }
+}
+
+describe('Kapitel-Ablauf: Nochmal-Block (Fehler haben Folgen)', () => {
+  it('keine Fehler → kein Block, direkt fertig', () => {
+    const { played, state } = playThrough(5)
+    expect(played).toEqual([0, 1, 2, 3, 4])
+    expect(state.finished).toBe(true)
+    expect(state.retry).toEqual([])
+  })
+  it('falsche Schritte kommen am Ende noch einmal, in ihrer Reihenfolge', () => {
+    const { played } = playThrough(6, [4, 1])
+    expect(played).toEqual([0, 1, 2, 3, 4, 5, 1, 4])
+  })
+  it(`höchstens ${RETRY_MAX} Schritte – die ersten falschen`, () => {
+    const { played } = playThrough(8, [1, 2, 5, 6, 7])
+    expect(played).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 1, 2, 5])
+  })
+  it('Fehler im Nochmal-Block verlängern nichts', () => {
+    const { played, state } = playThrough(4, [0, 3], [0, 3])
+    expect(played).toEqual([0, 1, 2, 3, 0, 3])
+    expect(state.finished).toBe(true)
+  })
+  it('derselbe Schritt zählt nur einmal; richtige Antworten sammeln nichts', () => {
+    let s = chapterFlowStart()
+    s = chapterFlowAnswer(s, false)
+    s = chapterFlowAnswer(s, false)
+    s = chapterFlowAnswer(s, true)
+    expect(s.missed).toEqual([0])
+  })
+  it('Knopftext: „abschließen“ erst beim wirklich letzten Schritt', () => {
+    let s = chapterFlowStart()
+    s = chapterFlowAdvance(s, 2)          // Schritt 1 (letzter der ersten Runde)
+    expect(chapterFlowIsLast(s, 2)).toBe(true)
+    s = chapterFlowAnswer(s, false)
+    expect(chapterFlowIsLast(s, 2)).toBe(false) // danach kommt der Block
+    s = chapterFlowAdvance(s, 2)
+    expect(s.round).toBe('retry')
+    expect(chapterFlowStep(s)).toBe(1)
+    expect(chapterFlowIsLast(s, 2)).toBe(true)
+    s = chapterFlowAdvance(s, 2)
+    expect(s.finished).toBe(true)
+    expect(chapterFlowAdvance(s, 2)).toBe(s)
   })
 })

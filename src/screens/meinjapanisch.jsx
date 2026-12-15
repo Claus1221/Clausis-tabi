@@ -16,7 +16,8 @@ import { periodBuckets, weekSummary } from '../lib/progress.js'
 import { chapterSrsKeys } from '../lib/chapters.js'
 import { learnedItems } from '../lib/learned.js'
 import { isGrammarKey } from '../lib/grammarSrs.js'
-import { isNodeDone } from '../lib/path.js'
+import { isNodeDone, isRequiredStation } from '../lib/path.js'
+import { sceneTalksDone, isGrammarTalkId } from '../lib/talk.js'
 import { learningStats, markPauseWeeks } from '../lib/stats.js'
 import { effectiveGoal } from '../lib/comeback.js'
 import { canDoList, worldOfStation, worldOfKana } from '../lib/canDo.js'
@@ -501,13 +502,16 @@ function Statistik({ progress }) {
   const kataNow = LESSONS.filter(l => l.script === 'Katakana' && completed.includes(l.id)).reduce((a, l) => a + l.kana.length, 0)
   const dialogsDone = (progress.completedDialogs || []).length
   const dialogsTotal = DIALOGS.filter(d => !d.section).length
-  const talksDone = (progress.completedTalks || []).length
+  // Freie Gespräche zu Szenen ('t-dX') – Grammatik-Gespräche ('gt-…') zählen extra.
+  const talksDone = sceneTalksDone(progress)
+  const grammarTalksDone = (progress.completedTalks || []).filter(isGrammarTalkId).length
   const talksTotal = TALKS.length
   const fiveStar = Object.values(progress.chapterStars || {}).filter(v => v >= 5).length
   const goalPos = PATH.findIndex(n => n.type === 'goal')
-  const preGoal = PATH.slice(0, goalPos).filter(n => n.type && n.type !== 'goal')
+  // Nur Pflicht-Stationen (optionale Talk-Knoten zählen nicht zum Gipfel/zur Reise).
+  const preGoal = PATH.slice(0, goalPos).filter(isRequiredStation)
   const preGoalDone = preGoal.filter(n => isNodeDone(n, progress)).length
-  const contentNodes = PATH.filter(n => n.type && n.type !== 'goal')
+  const contentNodes = PATH.filter(isRequiredStation)
   const nodesDone = contentNodes.filter(n => isNodeDone(n, progress)).length
 
   const badges = [
@@ -522,6 +526,7 @@ function Statistik({ progress }) {
     { icon: '🎭', label: 'Gesprächs-Profi', sub: 'Alle Gesprächs-Szenen gemeistert', now: dialogsDone, goal: dialogsTotal },
     { icon: '🗣', label: 'Frei gesprochen', sub: 'Erstes freies Gespräch gemeistert', now: Math.min(talksDone, 1), goal: 1 },
     { icon: '🏮', label: 'Gesprächspartner', sub: 'Alle freien Gespräche gemeistert', now: talksDone, goal: talksTotal },
+    { icon: '💭', label: 'Grammatik gesprochen', sub: 'Ein Grammatik-Thema im Gespräch gemeistert', now: Math.min(grammarTalksDone, 1), goal: 1 },
     { icon: '📐', label: 'Grammatik-Kenner', sub: 'Alle Grammatik-Themen verstanden', now: grammarDone, goal: GRAMMAR.length },
     { icon: '🎓', label: 'Fest im Kopf', sub: 'Erste Vokabel „Gemeistert"', now: Math.min(stageCounts[4].n, 1), goal: 1 },
     { icon: '⭐', label: 'Sternenhimmel', sub: 'Drei Kapitel mit 5 Sternen', now: Math.min(fiveStar, 3), goal: 3 },

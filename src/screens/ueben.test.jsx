@@ -18,12 +18,12 @@ import beginner from '../../test/fixtures/progress-beginner.json'
 
 // Render-Test des Üben-Menüs (drei Gruppen) über den ProgressCtx-Provider.
 const noop = async () => {}
-const render = progress => renderToString(
+const render = (progress, props = {}) => renderToString(
   <ProgressCtx.Provider value={{
     progress, settings: getSettings(progress), loading: false,
     awardXp: noop, completeDialog: noop, completeTalk: noop, reviewCard: noop, saveNote: noop,
   }}>
-    <UebenScreen onJourney={() => {}} />
+    <UebenScreen onJourney={() => {}} {...props} />
   </ProgressCtx.Provider>,
 ).replace(/<!-- -->/g, '')
 
@@ -104,6 +104,24 @@ describe('UebenScreen – drei Gruppen', () => {
     expect(sceneHtml(html, 'd2')).toContain('Frei sprechen')
     expect(sceneHtml(html, 'd2')).toContain('🔑')
     expect(sceneHtml(html, 'd3')).not.toContain('Frei sprechen')
+  })
+  it('Szenen-Stufen: Hören · Skript · Frei (Frei vor dem Meistern gesperrt)', () => {
+    const html = render(doneBefore('d3', ['d2']))
+    const d2 = sceneHtml(html, 'd2'), d3 = sceneHtml(html, 'd3')
+    for (const d of [d2, d3]) {
+      expect(d).toContain('data-action="listen"')
+      expect(d).toContain('👂 Hören')
+      expect(d).toContain('▶ Skript')
+    }
+    expect(d2).toContain('data-action="talk"')
+    expect(d3).toContain('data-action="talk-locked"')
+    expect(d3).toContain('🔒 Frei')
+  })
+  it('Grammatik sprechen: ✓ je Thema, das schon im Gespräch gemeistert wurde', () => {
+    const html = render({ ...c20, completedTalks: ['gt-g1', 't-d1'], xpByDate: {} }, { initialMode: 'grammatiksprechen', onConsumeInitial: () => {} })
+    const at = id => { const i = html.indexOf(`data-topic="${id}"`); return html.slice(i, html.indexOf('</button>', i)) }
+    expect(at('g1')).toContain('✓')
+    expect(at('g2')).not.toContain('✓')
   })
   it('leerer Lernstand: keine Szene spielbar, Hinweis auf die Reise', () => {
     const html = render({ ...beginner, completedLessons: [], completedDialogs: [], srs: {}, xpByDate: {} })

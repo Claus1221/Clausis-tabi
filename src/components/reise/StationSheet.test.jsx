@@ -9,8 +9,8 @@ import { chapterSrsKeys } from '../../lib/chapters.js'
 const NOW = new Date(2026, 11, 14, 10, 0)
 const card = (due, interval = 3) => ({ ease: 2.5, interval, reps: 2, due })
 // renderToString trennt Textteile mit <!-- --> – für die Text-Vergleiche entfernt.
-const render = (node, progress) => renderToString(
-  <StationSheet node={node} progress={progress} now={NOW} onReplay={() => {}} onPractice={() => {}} onClose={() => {}} />,
+const render = (node, progress, aiReady = false) => renderToString(
+  <StationSheet node={node} progress={progress} now={NOW} aiReady={aiReady} onReplay={() => {}} onPractice={() => {}} onClose={() => {}} />,
 ).replace(/<!-- -->/g, '')
 
 describe('StationSheet – Kapitel', () => {
@@ -57,5 +57,30 @@ describe('StationSheet – andere Stationen', () => {
       expect(html).not.toContain('Kurz üben')
       expect(html).toContain('Nochmal erleben')
     }
+  })
+})
+
+// Stufe 6: Talk-Knoten (freies Gespräch, optional) im selben Sheet.
+describe('StationSheet – Talk-Knoten', () => {
+  const node = { type: 'talk', id: 't-d2', optional: true }
+  it('Szene noch nicht gemeistert: Grund statt Knopf', () => {
+    const html = render(node, { completedDialogs: [] }, true)
+    expect(html).toContain('GESPRÄCH FREI')
+    expect(html).toContain('OPTIONAL')
+    expect(html).toContain('data-testid="talk-reason"')
+    expect(html).toContain('Erst die Szene')
+    expect(html).not.toContain('Frei sprechen</button>')
+    expect(html).not.toContain('Kurz üben')
+  })
+  it('ohne API-Key: Hinweis auf die Einstellungen', () => {
+    const html = render(node, { completedDialogs: ['d2'] }, false)
+    expect(html).toContain('API-Key')
+    expect(html).not.toContain('🗣 Frei sprechen')
+  })
+  it('spielbar: Frei sprechen; erledigt: Nochmal frei sprechen', () => {
+    expect(render(node, { completedDialogs: ['d2'] }, true)).toContain('🗣 Frei sprechen')
+    const done = render(node, { completedDialogs: ['d2'], completedTalks: ['t-d2'] }, true)
+    expect(done).toContain('erledigt ✓')
+    expect(done).toContain('🗣 Nochmal frei sprechen')
   })
 })
