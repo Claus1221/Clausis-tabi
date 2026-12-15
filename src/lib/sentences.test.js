@@ -16,7 +16,8 @@ import { scheduleNewPatch, NEW_PER_DAY, addDays, localDate, sm2 } from '../usePr
 const seeded = (seed = 1) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
 const ALL_DIALOGS = PATH.filter(n => n.type === 'dialog').map(n => n.id)
 const ALL_CHAPTERS = PATH.filter(n => n.type === 'chapter').map(n => n.id)
-const veteran = (extra = {}) => ({ completedDialogs: ALL_DIALOGS, completedChapters: ALL_CHAPTERS, srs: {}, ...extra })
+const ALL_OF = type => PATH.filter(n => n.type === type).map(n => n.id)
+const veteran = (extra = {}) => ({ completedDialogs: ALL_DIALOGS, completedChapters: ALL_CHAPTERS, completedGrammar: ALL_OF('grammar'), completedWordBlocks: ALL_OF('word'), srs: {}, ...extra })
 const future = { ease: 2.5, interval: 0, reps: 0, due: '2999-01-01' }
 const past = { ease: 2.5, interval: 3, reps: 1, due: '2000-01-01' }
 
@@ -248,5 +249,56 @@ describe('s:-Schlüssel überall bekannt (kein „undefined“, kein Absturz)', 
       expect([...out].sort()).toEqual([...keys].sort())
       for (let i = 1; i < out.length; i++) expect(cardBlock(out[i]) === cardBlock(out[i - 1]) && cardBlock(out[i]).startsWith('station:'), out.join(' ')).toBe(false)
     }
+  })
+})
+
+describe('Sätze des Gegenübers und Preise (Stufe 12)', () => {
+  it('hearOnly: immer Hören, egal wie oft schon wiederholt', () => {
+    for (const s of SENTENCES.filter(x => x.hearOnly)) for (let reps = 0; reps < 6; reps++) {
+      expect(sentenceFormat({ reps }, { speechSupported: true, sentence: s }), s.id).toBe('listen')
+    }
+  })
+  it('Preise: Ablenker sind andere Preise', () => {
+    const prices = SENTENCES.filter(s => s.group === 'preis')
+    expect(prices.length).toBeGreaterThanOrEqual(4)
+    for (const s of prices) {
+      const choices = listenChoices(s, { rng: seeded(3) })
+      expect(choices.length, s.id).toBeGreaterThanOrEqual(3)
+      for (const c of choices) expect(prices.map(p => p.de), s.id).toContain(c.de ?? c)
+    }
+  })
+})
+
+describe('Personenzahl gesprochen (Stufe 12)', () => {
+  const says = (id, t) => spokenMatches(sentenceById(id), [t])
+  it('nur die richtige Zahl zählt, in jeder Schreibung', () => {
+    for (const t of ['2人です', '二人です', 'ふたりです', '２人です']) { expect(says('zwei-personen', t), t).toBe(true); expect(says('eine-person', t), t).toBe(false) }
+    for (const t of ['1人です', '一人です', 'ひとりです']) { expect(says('eine-person', t), t).toBe(true); expect(says('zwei-personen', t), t).toBe(false) }
+    for (const t of ['3人です', '四人です']) { expect(says('zwei-personen', t), t).toBe(false); expect(says('eine-person', t), t).toBe(false) }
+  })
+})
+
+describe('Zahl und Rückfall (Stufe 13)', () => {
+  const says = (id, t) => spokenMatches(sentenceById(id), [t])
+  it('falsche Zahl ist falsch, auch wenn der Rest stimmt', () => {
+    for (const t of ['これを2つください', 'これを二つください', 'これをふたつください']) expect(says('zwei-davon', t), t).toBe(true)
+    for (const t of ['これを一つください', 'これを1つください', 'これを3つください', 'これをみっつください']) expect(says('zwei-davon', t), t).toBe(false)
+    for (const t of ['9時に会いましょう', '九時に会いましょう', '9:00に会いましょう']) expect(says('treffen-um-neun', t), t).toBe(true)
+    for (const t of ['8時に会いましょう', '10時に会いましょう', '19時に会いましょう', '十九時に会いましょう', 'じゅうくじに会いましょう']) expect(says('treffen-um-neun', t), t).toBe(false)
+    for (const t of ['じゃあ焼きそばを一つください', 'じゃあ焼きそばを1つください']) expect(says('yakisoba-bitte', t), t).toBe(true)
+    expect(says('yakisoba-bitte', 'じゃあ焼きそばを2つください')).toBe(false)
+    for (const t of ['11人です', '十一人です']) expect(says('eine-person', t), t).toBe(false)
+    for (const t of ['12人です', '十二人です']) expect(says('zwei-personen', t), t).toBe(false)
+  })
+  it('die Frage des Arztes gilt nicht als Antwort', () => {
+    expect(says('hier-tut-es-weh', 'どこが痛いですか')).toBe(false)
+    expect(says('hier-tut-es-weh', 'ここが痛いです')).toBe(true)
+  })
+  it('jeder Satz, den man selbst sagt, wird in Kana und mit Kanji erkannt', () => {
+    for (const s of SENTENCES.filter(x => !x.hearOnly)) for (const t of [s.jp, s.kana]) expect(spokenMatches(s, [t]), `${s.id}: ${t}`).toBe(true)
+  })
+  it('vergessene Karte bleibt beim Hören, auch nachdem die Fälligkeit verteilt wurde', () => {
+    expect(sentenceFormat({ reps: 5, lapsed: true, due: '2026-12-20' }, { speechSupported: true })).toBe('listen')
+    expect(sentenceFormat({ reps: 5, lapsed: false, due: '2026-12-20' }, { speechSupported: true })).toBe('speak')
   })
 })

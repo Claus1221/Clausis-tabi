@@ -8,6 +8,7 @@ import { feedbackColor } from '../../lib/srs.js'
 import { XP_PER_CHECK } from '../../lib/xp.js'
 import { stageCheckDeck, stageCheckPassed, checkNeeded, stageStamp, isStamped, isEarlyStamp, EARLY_STAMP_NOTE } from '../../lib/stageCheck.js'
 import { sentenceById, sentenceInfo, sentenceSay } from '../../lib/sentences.js'
+import { renderFuri } from '../../lib/furigana.jsx'
 import { SentenceCard } from '../SentenceCard.jsx'
 import { JourneyNext } from '../JourneyNext.jsx'
 import { Btn, Card } from '../ui.jsx'
@@ -67,7 +68,7 @@ export function WordHearTask({ task, onDone }) {
 function taskText(task) {
   if (task.kind === 'word') return { jp: task.word.kana, de: task.word.de, say: task.word.kana }
   const s = sentenceInfo(task.key)
-  return { jp: s?.jp || '', de: s?.de || '', say: s?.say || '' }
+  return { jp: s?.jp || '', furi: s?.furi || null, de: s?.de || '', say: s?.say || '' }
 }
 
 // Ende „bestanden“: Stempel, Ergebnis, Kann-Satz mit Beispiel, dann der nächste Schritt.
@@ -107,7 +108,7 @@ export function CheckNotYet({ stage, correct, total, wrong, stamped = false, onR
         {items.map(x => (
           <Card key={x.id} style={{ marginBottom: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontFamily: JP, fontSize: 17, color: C.sumi }}>{x.jp}</span>
+              <span style={{ display: 'block', fontFamily: JP, fontSize: 17, lineHeight: x.furi ? 1.9 : undefined, color: C.sumi }}>{x.furi ? renderFuri(x.furi) : x.jp}</span>
               <span style={{ display: 'block', fontSize: 13, color: C.textMuted }}>{x.de}</span>
             </span>
             <button onClick={() => speak(x.say)} aria-label={`Anhören: ${x.jp}`} style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', flexShrink: 0, minWidth: 40, minHeight: 40 }}>🔊</button>

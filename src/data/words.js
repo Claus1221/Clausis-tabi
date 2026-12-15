@@ -201,6 +201,44 @@ export const WORD_BLOCKS = [
       ] } },
     ],
   },
+  {
+    id: 'wb11', theme: '🪧', title: 'Schilder am Bahnhof', words: [
+      { kanji: '入口', kana: 'いりぐち', romaji: 'iriguchi', de: 'Eingang', ex: { jp: '入口はどこですか。', kana: 'いりぐちはどこですか。', de: 'Wo ist der Eingang?', tokens: [
+        { t: '入口', r: 'いりぐち', de: 'Eingang', b: '入 (hinein) + 口 (Öffnung)' }, { t: 'は', r: 'wa', de: '(Thema)', b: 'Themenpartikel' }, { t: 'どこ', de: 'wo', b: 'Fragewort' }, { t: 'です', de: 'ist', b: 'höfliche Kopula' }, { t: 'か', de: '(Frage)', b: 'Fragepartikel' }, { t: '。' },
+      ] } },
+      { kanji: '改札', kana: 'かいさつ', romaji: 'kaisatsu', de: 'Fahrkartensperre', ex: { jp: '改札は右です。', kana: 'かいさつはみぎです。', de: 'Die Fahrkartensperre ist rechts.', tokens: [
+        { t: '改札', r: 'かいさつ', de: 'Fahrkartensperre', b: 'Nomen (Durchgang zum Bahnsteig)' }, { t: 'は', r: 'wa', de: '(Thema)', b: 'Themenpartikel' }, { t: '右', r: 'みぎ', de: 'rechts', b: 'Nomen (Richtung)' }, { t: 'です', de: 'ist', b: 'höfliche Kopula' }, { t: '。' },
+      ] } },
+      { kanji: '切符売り場', kana: 'きっぷうりば', romaji: 'kippu uriba', de: 'Fahrkartenverkauf', ex: { jp: '切符売り場はあそこです。', kana: 'きっぷうりばはあそこです。', de: 'Der Fahrkartenverkauf ist dort drüben.', tokens: [
+        { t: '切符売り場', r: 'きっぷうりば', de: 'Fahrkartenverkauf', b: '切符 (Fahrkarte) + 売り場 (Verkaufsstelle)' }, { t: 'は', r: 'wa', de: '(Thema)', b: 'Themenpartikel' }, { t: 'あそこ', de: 'dort drüben', b: 'Ortswort' }, { t: 'です', de: 'ist', b: 'höfliche Kopula' }, { t: '。' },
+      ] } },
+      { kanji: '乗り換え', kana: 'のりかえ', romaji: 'norikae', de: 'Umsteigen', ex: { jp: '乗り換えは東京駅です。', kana: 'のりかえはとうきょうえきです。', de: 'Umsteigen ist am Bahnhof Tokyo.', tokens: [
+        { t: '乗り換え', r: 'のりかえ', de: 'Umsteigen', b: '乗る (einsteigen) + 換える (wechseln)' }, { t: 'は', r: 'wa', de: '(Thema)', b: 'Themenpartikel' }, { t: '東京駅', r: 'とうきょうえき', de: 'Bahnhof Tokyo', b: '東京 + 駅 (Bahnhof)' }, { t: 'です', de: 'ist', b: 'höfliche Kopula' }, { t: '。' },
+      ] } },
+      { kanji: 'お手洗い', kana: 'おてあらい', romaji: 'otearai', de: 'Toilette (höflich)', ex: { jp: 'お手洗いは下です。', kana: 'おてあらいはしたです。', de: 'Die Toilette ist unten.', tokens: [
+        { t: 'お手洗い', r: 'おてあらい', de: 'Toilette (höflich)', b: 'お + 手 (Hand) + 洗い (waschen)' }, { t: 'は', r: 'wa', de: '(Thema)', b: 'Themenpartikel' }, { t: '下', r: 'した', de: 'unten', b: 'Nomen (Lage)' }, { t: 'です', de: 'ist', b: 'höfliche Kopula' }, { t: '。' },
+      ] } },
+    ],
+  },
+  {
+    id: 'wb12', theme: '🚪', title: 'Schilder an der Tür', words: [
+      { kanji: '営業中', kana: 'えいぎょうちゅう', romaji: 'eigyouchuu', de: 'geöffnet', ex: { jp: 'この店は営業中です。', kana: 'このみせはえいぎょうちゅうです。', de: 'Dieser Laden hat geöffnet.', tokens: [
+        { t: 'この', de: 'dieser / diese', b: 'Zeigewort vor einem Nomen' }, { t: '店', r: 'みせ', de: 'Laden', b: 'Nomen' }, { t: 'は', r: 'wa', de: '(Thema)', b: 'Themenpartikel' }, { t: '営業中', r: 'えいぎょうちゅう', de: 'geöffnet', b: '営業 (Geschäftsbetrieb) + 中 (gerade dabei)' }, { t: 'です', de: 'ist', b: 'höfliche Kopula' }, { t: '。' },
+      ] } },
+      { kanji: '準備中', kana: 'じゅんびちゅう', romaji: 'junbichuu', de: 'noch nicht geöffnet', ex: { jp: '今は準備中です。', kana: 'いまはじゅんびちゅうです。', de: 'Im Moment ist noch nicht geöffnet.', tokens: [
+        { t: '今', r: 'いま', de: 'jetzt', b: 'Zeitwort' }, { t: 'は', r: 'wa', de: '(Thema)', b: 'Themenpartikel' }, { t: '準備中', r: 'じゅんびちゅう', de: 'noch nicht geöffnet', b: '準備 (Vorbereitung) + 中 (gerade dabei)' }, { t: 'です', de: 'ist', b: 'höfliche Kopula' }, { t: '。' },
+      ] } },
+      { kanji: '禁煙', kana: 'きんえん', romaji: "kin'en", de: 'Rauchen verboten', ex: { jp: 'ここは禁煙です。', kana: 'ここはきんえんです。', de: 'Hier ist Rauchen verboten.', tokens: [
+        { t: 'ここ', de: 'hier', b: 'Ortswort' }, { t: 'は', r: 'wa', de: '(Thema)', b: 'Themenpartikel' }, { t: '禁煙', r: 'きんえん', de: 'Rauchen verboten', b: '禁 (verbieten) + 煙 (Rauch)' }, { t: 'です', de: 'ist', b: 'höfliche Kopula' }, { t: '。' },
+      ] } },
+      { kanji: '押す', kana: 'おす', romaji: 'osu', de: 'drücken', ex: { jp: 'ドアを押します。', kana: 'ドアをおします。', de: 'Ich drücke die Tür auf.', tokens: [
+        { t: 'ドア', de: 'Tür', b: 'Nomen' }, { t: 'を', r: 'o', de: '(Objekt)', b: 'Objektpartikel' }, { t: '押します', r: 'おします', de: 'drücken', b: 'Verb, höflich (von 押す)' }, { t: '。' },
+      ] } },
+      { kanji: '引く', kana: 'ひく', romaji: 'hiku', de: 'ziehen', ex: { jp: 'ドアを引きます。', kana: 'ドアをひきます。', de: 'Ich ziehe die Tür auf.', tokens: [
+        { t: 'ドア', de: 'Tür', b: 'Nomen' }, { t: 'を', r: 'o', de: '(Objekt)', b: 'Objektpartikel' }, { t: '引きます', r: 'ひきます', de: 'ziehen', b: 'Verb, höflich (von 引く)' }, { t: '。' },
+      ] } },
+    ],
+  },
 ]
 export const ALL_WORDS = WORD_BLOCKS.flatMap(b => b.words)
 export const WORD_BY_KANJI = Object.fromEntries(ALL_WORDS.map(w => [w.kanji, w]))

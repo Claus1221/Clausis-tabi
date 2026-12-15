@@ -38,7 +38,7 @@ describe('MeinJapanischScreen – Kopf und Umschalter', () => {
     expect(html).toContain('山が高いです。')
     // Die laufende Etappe: Titel, Kann-Satz nur als Ziel, „unterwegs“ mit x/y.
     expect(html).toContain('>Mit Yuki unterwegs<')
-    expect(html).toContain('友達</span> · 10/12')
+    expect(html).toContain('友達</span> · 10/13')
     expect(html).toContain('Ziel: Ich kann von mir erzählen')
     expect(html).not.toContain('明日公園へ行きましょう。')
     expect(html).toContain('>unterwegs<')
@@ -94,7 +94,8 @@ describe('Nachschlagen', () => {
     expect(html).toContain('data-testid="nachschlagen"')
     expect(html).toContain('✓ gelernt')
     expect(html).toContain('kommt auf der Reise · <span')
-    expect(render(c20, 'nachschlagen')).not.toContain('kommt auf der Reise') // alle Wortblöcke erledigt
+    const all = { ...c20, completedWordBlocks: [...c20.completedWordBlocks, 'wb11', 'wb12'] } // seit Stufe 12
+    expect(render(all, 'nachschlagen')).not.toContain('kommt auf der Reise') // alle Wortblöcke erledigt
   })
   it('leerer Lernstand: nichts gelernt, jede Station mit Welt', () => {
     const html = render(empty, 'nachschlagen')

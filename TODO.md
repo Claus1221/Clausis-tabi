@@ -110,7 +110,8 @@ Handlungsbedarf, aber beim nächsten Anfassen der jeweiligen Stelle mit beheben:
       **g23 doppelt einsortiert** – `GRAMMAR_ORDER` (grammar.js) platziert g23
       (Zähleinheiten) direkt nach g10, im realen `PATH` kommt es aber erst in
       Welt 東京・五. Bibliothek-Sortierung und Freischalt-Reihenfolge divergieren.
-- [ ] **`tokenGrammarId` deckt へ nicht ab** (lib/dialog.js) – die Richtungs-
+- [x] *(Erledigt mit Umbau Stufe 12: へ → g14, dazu g12–g17, g20–g25, g29.)*
+      **`tokenGrammarId` deckt へ nicht ab** (lib/dialog.js) – die Richtungs-
       partikel wird nicht auf ihr Grammatik-Thema gemappt, das Dialog-Gating
       prüft sie daher nicht. Das Regex-Mapping auf dem `b`-Feld ist generell
       fragil.

@@ -22,6 +22,7 @@ import { dirname, join } from 'node:path'
 import { KANA_DATA, KANA_LESSONS } from '../src/data/kana.js'
 import { WORD_BLOCKS, WORD_BY_KANJI } from '../src/data/words.js'
 import { PHRASES } from '../src/data/phrases.js'
+import { SENTENCES } from '../src/data/sentences.js'
 import { DIALOGS } from '../src/data/dialogs.js'
 import { GRAMMAR, drillSpeech } from '../src/data/grammar.js'
 import { CHAPTERS, STORY_TOKENS, CHAPTER_WORD } from '../src/data/chapters.js'
@@ -77,6 +78,7 @@ function collectTexts() {
     if (w.ex?.tokens) add(tokensJoin(w.ex.tokens))
   }
   PHRASES.forEach(p => add(p.jp))                                // Überlebensphrasen
+  SENTENCES.filter(s => s.source.type === 'everyday').forEach(s => add(s.say || s.jp))   // Alltagssätze
   for (const d of DIALOGS) for (const t of d.turns || []) {      // Gesprächs-Szenen
     add(t.npc); (t.options || []).forEach(add)
   }

@@ -5,14 +5,14 @@ import { KANA_DATA } from '../data/kana.js'
 import { ALL_WORDS } from '../data/words.js'
 import { DIALOGS } from '../data/dialogs.js'
 import { drillSpeech } from '../data/grammar.js'
-import { phrasesFromTurns, dialogShakyWords, sceneMastered, listenQuestion } from '../lib/dialog.js'
+import { phrasesFromTurns, dialogShakyWords, sceneMastered, listenQuestion, lineFuri } from '../lib/dialog.js'
 import { XP_PER_CARD, XP_PER_DIALOG } from '../lib/xp.js'
 import { speak, stopSpeaking, copyText } from '../lib/speech.js'
 import { SPEECH_INPUT_SUPPORTED, startListening, stopListening, matchSpoken } from '../lib/listen.js'
 import { hasApiKey, judgeAnswer } from '../lib/claude.js'
 import { shuffled, feedbackColor } from '../lib/srs.js'
 import { lessonWordQuiz, readableAt } from '../lib/kanaQuiz.js'
-import { HAS_JP } from '../lib/furigana.jsx'
+import { HAS_JP, renderFuri } from '../lib/furigana.jsx'
 import { Card, Btn, Emoji } from '../components/ui.jsx'
 import { UebenHead } from '../components/ueben.jsx'
 import { StrokeDisplay, DrawCanvas } from '../components/kana.jsx'
@@ -720,7 +720,9 @@ export function GrammarLesson({ topic, alreadyDone, onDone, onClose }) {
 // wer jeden Satz einmal wiedererkannt hat. Bremse heißt aber nicht Sperre –
 // falsch Beantwortetes kommt einfach nochmal, beliebig oft.
 function SceneWarmup({ node, phrases, shaky, onDone, onClose }) {
-  const checks = phrases.slice(0, 5)
+  // Zeigen: alle Sätze der Szene. Abfragen: höchstens fünf – bei den langen Szenen (d10–d12)
+  // eine Auswahl, sonst dauert das Aufwärmen länger als die Szene.
+  const [checks] = useState(() => (phrases.length > 5 ? shuffled(phrases).slice(0, 5) : phrases))
   const [overview, setOverview] = useState(true)
   // Warteschlange der noch zu erkennenden Sätze; Fehler wandern ans Ende.
   const [queue, setQueue] = useState(() => checks.map((_, i) => i))
@@ -740,13 +742,13 @@ function SceneWarmup({ node, phrases, shaky, onDone, onClose }) {
           <p style={{ fontSize: 13, color: C.textMuted, margin: '0 0 14px', lineHeight: 1.6 }}>
             Hör dir die Sätze einmal an und tipp die Wörter an, die du noch nicht kennst.
           </p>
-          {checks.map((p, i) => (
+          {phrases.map((p, i) => (
             <div key={p.jp} style={{ paddingTop: i ? 12 : 0, marginTop: i ? 12 : 0, borderTop: i ? `1px solid ${C.washiDark}` : 'none' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                 <button onClick={() => speak(p.jp)} aria-label="Anhören"
                   style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 17, padding: 0, lineHeight: 1.6 }}>🔊</button>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <TappableJp text={p.jp} size={18} />
+                  <TappableJp furi text={p.jp} size={18} />
                   {p.de && <div style={{ fontSize: 12.5, color: C.textMuted, marginTop: 2 }}>„{p.de}"</div>}
                 </div>
               </div>
@@ -794,7 +796,7 @@ function SceneWarmup({ node, phrases, shaky, onDone, onClose }) {
           return (
             <button key={o} onClick={() => choose(o)} disabled={revealed}
               style={{ padding: '12px 14px', borderRadius: 10, border: `2px solid ${fb.border}`, background: fb.bg,
-                fontSize: 17, fontFamily: JP, color: C.sumi, textAlign: 'left', cursor: revealed ? 'default' : 'pointer' }}>{o}</button>
+                fontSize: 17, fontFamily: JP, color: C.sumi, textAlign: 'left', cursor: revealed ? 'default' : 'pointer' }}>{renderFuri(lineFuri(o))}</button>
           )
         })}
       </div>
@@ -930,7 +932,7 @@ function DialogRun({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferS
         </Card>
         {phrases.length > 0 && (
           <div style={{ background: `${C.indigo}0E`, border: `1px solid ${C.indigo}33`, borderRadius: 12, padding: '12px 14px', marginTop: 12, fontSize: 13, color: C.sumi, lineHeight: 1.6 }}>
-            🧤 Vorher wärmst du kurz auf: die {phrases.length} Sätze, die du gleich brauchst – hören, verstehen, einmal wiedererkennen. Dauert eine halbe Minute.
+            🧤 Vorher wärmst du kurz auf: die {phrases.length} Sätze, die du gleich brauchst – hören, verstehen, einmal wiedererkennen. Dauert {phrases.length > 5 ? 'eine Minute' : 'eine halbe Minute'}.
           </div>
         )}
         <Btn onClick={() => setPhase(phrases.length ? 'warmup' : 'play')} style={{ width: '100%', marginTop: 16 }}>
@@ -1063,8 +1065,9 @@ function DialogRun({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferS
         </div>
       )}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 16 }}>
-        <Emoji name={node.emoji} size={48} />
+        <Emoji name={t.emoji || node.emoji} size={48} />
         <div style={{ background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 12, padding: '10px 14px', flex: 1 }}>
+          {t.who && <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, marginBottom: 2 }}>{t.who}</div>}
           {hideJp ? (
             <>
               <button onClick={() => speak(t.npc)} style={{
@@ -1076,7 +1079,7 @@ function DialogRun({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferS
             </>
           ) : (
             <>
-              <TappableJp text={t.npc} size={19} hint />
+              <TappableJp furi text={t.npc} size={19} hint />
               {showDe && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>„{t.de}"</div>}
               <button onClick={() => speak(t.npc)} style={{ background: 'none', border: 'none', fontSize: 13, cursor: 'pointer', padding: '2px 0 0', color: C.textMuted }}>🔊 nochmal hören</button>
             </>
@@ -1121,7 +1124,7 @@ function DialogRun({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferS
             <button key={o} onClick={() => choose(o)} disabled={revealed}
               style={{ padding: '12px 14px', borderRadius: 10, border: `2px solid ${fb.border}`,
                 background: fb.bg,
-                fontSize: 17, fontFamily: JP, color: C.sumi, cursor: revealed ? 'default' : 'pointer', textAlign: 'left' }}>{o}</button>
+                fontSize: 17, fontFamily: JP, color: C.sumi, cursor: revealed ? 'default' : 'pointer', textAlign: 'left' }}>{renderFuri(lineFuri(o))}</button>
           )
         })}
       </div>
@@ -1134,7 +1137,7 @@ function DialogRun({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferS
                 {heard.free ? `🎤🤖 Frei erkannt: „${heard.text}" passt inhaltlich.` : `🎤 Du hast gesagt: „${heard.text}"`}
               </span>
             )}
-            <span style={{ display: 'block', fontWeight: 400, fontSize: 13, color: C.textMuted, marginTop: 2 }}>NPC: „{t.de}"</span>
+            <span style={{ display: 'block', fontWeight: 400, fontSize: 13, color: C.textMuted, marginTop: 2 }}>{t.who || 'NPC'}: „{t.de}"</span>
           </p>
           {/* Der eigentliche Lernwert einer frei gesprochenen Antwort: nicht nur
               „durchgekommen", sondern wie man es wirklich sagt. */}
@@ -1147,7 +1150,7 @@ function DialogRun({ node, alreadyDone, onComplete, onClose, onFreeTalk, preferS
           )}
           <div style={{ background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 10, padding: '10px 12px', marginTop: 10 }}>
             <div style={{ fontSize: 11, color: C.textMuted, letterSpacing: 1, marginBottom: 6 }}>RICHTIGE ANTWORT · WÖRTER ANTIPPEN</div>
-            <TappableJp text={t.answer} size={18} />
+            <TappableJp furi text={t.answer} size={18} />
           </div>
           <Btn onClick={next} style={{ width: '100%', marginTop: 12 }}>{turn === turns.length - 1 ? 'Fertig →' : 'Weiter →'}</Btn>
         </>
@@ -1225,14 +1228,15 @@ function DialogListen({ node, onClose, onScript, backLabel = 'Zurück zum Pfad �
           👂 Hörstufe – erst zuhören, dann eine Frage
         </div>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
-          <Emoji name={node.emoji} size={44} />
+          <Emoji name={t.emoji || node.emoji} size={44} />
           <div style={{ background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 12, padding: '10px 14px', flex: 1, minHeight: 24 }}>
-            {showText ? <TappableJp text={t.npc} size={18} /> : <span style={{ color: C.textMuted, fontSize: 14 }}>🔊 …</span>}
+            {t.who && <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, marginBottom: 2 }}>{t.who}</div>}
+            {showText ? <TappableJp furi text={t.npc} size={18} /> : <span style={{ color: C.textMuted, fontSize: 14 }}>🔊 …</span>}
           </div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
           <div style={{ background: `${C.indigo}0E`, border: `1px solid ${C.indigo}33`, borderRadius: 12, padding: '10px 14px', maxWidth: '85%', minHeight: 24 }}>
-            {showText ? <TappableJp text={t.answer} size={18} /> : <span style={{ color: C.textMuted, fontSize: 14 }}>🔊 …</span>}
+            {showText ? <TappableJp furi text={t.answer} size={18} /> : <span style={{ color: C.textMuted, fontSize: 14 }}>🔊 …</span>}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 14, justifyContent: 'center', marginBottom: 8 }}>
@@ -1271,7 +1275,7 @@ function DialogListen({ node, onClose, onScript, backLabel = 'Zurück zum Pfad �
             <p style={{ marginTop: 12, fontWeight: 600, color: right ? C.matcha : C.shu }}>{right ? '✓ Gut zugehört!' : `✗ Gemeint war: „${question.answer}"`}</p>
             <div style={{ background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 10, padding: '10px 12px', marginTop: 6 }}>
               <div style={{ fontSize: 11, color: C.textMuted, letterSpacing: 1, marginBottom: 6 }}>DIE ANTWORT · WÖRTER ANTIPPEN</div>
-              <TappableJp text={question.jp} size={18} />
+              <TappableJp furi text={question.jp} size={18} />
             </div>
             <Btn onClick={() => { stopSpeaking(); setPhase('done') }} style={{ width: '100%', marginTop: 12 }}>Weiter →</Btn>
           </>

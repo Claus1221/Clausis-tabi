@@ -600,7 +600,7 @@ export const CHAPTERS = [
     { kind: 'story', emoji: 'fireworks', jp: '花火(はなび)はきれいでした。', tr: 'Das Feuerwerk war wunderschön.', text: 'Als die letzten Funken verglühen, weißt du: Diesen Abend wirst du nie vergessen.' },
   ] },
   { id: 'c28', title: 'Alt und Neu', emoji: 'oldhouse', steps: [
-    { kind: 'story', emoji: 'city', text: 'Dein letzter voller Tag. Yuki hat einen Plan: erst das alte Tokyo mit seinen stillen Gassen und Tempeln, dann das neue mit seinen glitzernden Türmen.' },
+    { kind: 'story', emoji: 'city', text: 'Am Wochenende wart ihr wie verabredet in Kamakura und habt den Großen Buddha gesehen. Heute ist dein letzter voller Tag. Yuki hat einen Plan: erst das alte Tokyo mit seinen stillen Gassen und Tempeln, dann das neue mit seinen glitzernden Türmen.' },
     { kind: 'intro', emoji: 'sparkles', jp: '新しい', reading: 'あたらしい', de: 'neu' },
     { kind: 'intro', emoji: 'oldhouse', jp: '古い', reading: 'ふるい', de: 'alt (Sachen)' },
     { kind: 'intro', emoji: 'rocket', jp: '速い', reading: 'はやい', de: 'schnell' },

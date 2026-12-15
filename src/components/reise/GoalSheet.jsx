@@ -2,7 +2,7 @@ import { C, JP } from '../../theme.js'
 import { CHAPTER_BY_ID } from '../../data/chapters.js'
 import { pathNodeMeta } from '../../lib/path.js'
 import { goalRecap } from '../../lib/goalRecap.js'
-import { chapterStarsShown } from '../../lib/chapters.js'
+import { chapterStarsShown, chapterStarsFaded } from '../../lib/chapters.js'
 import { stageStamps, isStamped } from '../../lib/stageCheck.js'
 import { Btn, Stars } from '../ui.jsx'
 import { SheetFrame, SheetHead } from './StationSheet.jsx'
@@ -50,7 +50,7 @@ export function GoalSheet({ node, path, progress, settings, onClose }) {
             <div style={small}>KAPITEL</div>
             {r.chapters.map(c => (
               <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13, color: C.sumi, padding: '2px 0' }}>
-                <span>{c.title}</span><Stars count={c.stars} size={12} />
+                <span>{c.title}</span><Stars count={c.stars} size={12} faded={chapterStarsFaded(CHAPTER_BY_ID[c.id], progress)} />
               </div>
             ))}
           </>)}

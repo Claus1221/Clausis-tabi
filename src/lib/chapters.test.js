@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { weakChapterList, chapterSrsKeys, newChapterWords, learnedChapterWords, BRAKE_LIMIT } from './chapters.js'
+import { weakChapterList, chapterSrsKeys, newChapterWords, learnedChapterWords } from './chapters.js'
 import { chapterFlowStart, chapterFlowStep, chapterFlowAnswer, chapterFlowAdvance, chapterFlowIsLast, RETRY_MAX } from './chapters.js'
+import { chapterStarsShown, chapterStarsFaded, shouldTypeSentence } from './chapters.js'
+import { currentStageIndex, srsStageIndex } from './srs.js'
 import { CHAPTERS } from '../data/chapters.js'
 
 const c1 = CHAPTERS[0], c2 = CHAPTERS[1]
@@ -12,7 +14,7 @@ function srsFor(chapters, interval) {
   return srs
 }
 
-describe('weakChapterList (Kapitel-Bremse)', () => {
+describe('weakChapterList (schwache Kapitel)', () => {
   it('ist leer ohne erlebte Kapitel', () => {
     expect(weakChapterList({})).toEqual([])
   })
@@ -20,7 +22,6 @@ describe('weakChapterList (Kapitel-Bremse)', () => {
   it('frisch erlebte Kapitel (1 Stern, keine Wiederholung) gelten als schwach', () => {
     const p = { completedChapters: [c1.id, c2.id], srs: {}, chapterStars: {} }
     expect(weakChapterList(p).map(c => c.id)).toEqual([c1.id, c2.id])
-    expect(weakChapterList(p).length >= BRAKE_LIMIT).toBe(true)
   })
 
   it('nach der ersten fälligen Wiederholung (Intervall 1 → 2 Sterne) nicht mehr schwach', () => {
@@ -133,5 +134,36 @@ describe('Kapitel-Ablauf: Nochmal-Block (Fehler haben Folgen)', () => {
     s = chapterFlowAdvance(s, 2)
     expect(s.finished).toBe(true)
     expect(chapterFlowAdvance(s, 2)).toBe(s)
+  })
+})
+
+describe('Verblasste Sterne und Stufe von heute (Stufe 13)', () => {
+  const T = '2026-12-15'
+  const withLr = (c, interval, lr) => Object.fromEntries(chapterSrsKeys(c).map(k => [k, { interval, reps: 4, ease: 2.5, due: '2026-12-20', lr }]))
+  it('currentStageIndex: erst ab einem ganzen Intervall und einer Woche Verspätung', () => {
+    const e = (interval, lr) => ({ interval, reps: 4, due: '2026-01-01', lr })
+    expect(currentStageIndex(e(30, '2026-11-15'), T)).toBe(3)   // pünktlich
+    expect(currentStageIndex(e(30, '2026-10-20'), T)).toBe(3)   // 26 Tage drüber
+    expect(currentStageIndex(e(30, '2026-10-10'), T)).toBe(2)   // 36 Tage drüber
+    expect(currentStageIndex(e(30, '2026-08-10'), T)).toBe(1)   // dreifach
+    expect(currentStageIndex(e(1, '2026-12-11'), T)).toBe(1)    // 3 Tage drüber: noch nicht
+    expect(currentStageIndex(undefined, T)).toBe(0)
+  })
+  it('Bestwert bleibt, Darstellung verblasst – und kommt mit den Wiederholungen zurück', () => {
+    const p = { completedChapters: [c1.id], chapterStars: { [c1.id]: 4 }, srs: withLr(c1, 30, '2026-08-01') }
+    expect(chapterStarsShown(c1, p)).toBe(4)
+    expect(chapterStarsFaded(c1, p, T)).toBe(true)
+    expect(chapterStarsFaded(c1, { ...p, srs: withLr(c1, 30, '2026-12-01') }, T)).toBe(false)
+    expect(chapterStarsFaded(c1, { ...p, completedChapters: [] }, T)).toBe(false)
+    expect(chapterStarsFaded(c1, { ...p, srs: {} }, T)).toBe(false)
+  })
+  it('Satz tippen nur, wenn die Wörter heute noch sitzen', () => {
+    const word = chapterSrsKeys(c1)[0]
+    const p = lr => ({ srs: { [word]: { interval: 40, reps: 5, due: '2026-12-20', lr } } })
+    const only = srsStageIndex(p(T).srs[word])
+    expect(only).toBe(3)
+    const typed = lr => shouldTypeSentence(word, { srs: new Proxy(p(lr).srs, { get: (t, k) => t[k] || t[word] }) }, T)
+    expect(typed('2026-12-01')).toBe(true)
+    expect(typed('2026-06-01')).toBe(false)
   })
 })

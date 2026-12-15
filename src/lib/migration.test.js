@@ -127,10 +127,10 @@ describe('konkrete Erwartungen', () => {
   // Optionale Stationen (Talk-Knoten, seit Stufe 6) sind immer 'open', solange sie nicht
   // erledigt sind – „nichts offen“ meint die Pflicht-Stationen.
   const openRequired = s => PATH.filter((n, i) => s[i] === 'open' && !n.optional).map(n => n.id)
-  it('Stand c20: c21 ist die nächste Station, nachholbar sind nur hx1 und die vorgezogenen g11, g26, g27', () => {
+  it('Stand c20: c21 ist die nächste Station, nachholbar sind nur Neues (hx1, wb11, wb12, d10) und die vorgezogenen g11, g26, g27', () => {
     const s = stationStates(PATH, c20)
     expect(s[idx('c21')]).toBe('current')
-    expect(openRequired(s)).toEqual(['hx1', 'g11', 'g26', 'g27'])
+    expect(openRequired(s)).toEqual(['hx1', 'wb11', 'g11', 'g26', 'wb12', 'g27', 'd10'])
   })
   it('Altbestand: weiter nach c15 (d8), die Lücken bleiben nachholbar', () => {
     const s = stationStates(PATH, legacy)
@@ -280,8 +280,8 @@ describe('Neuordnung in Etappen (Stufe 10)', () => {
   })
   it('nachholbare Stationen je Profil', () => {
     expect(openRequired(beginner)).toEqual([])
-    expect(openRequired(c20)).toEqual(['hx1', 'g11', 'g26', 'g27'])
-    expect(openRequired(legacy)).toEqual(['hx1', 'd7', 'd6', 'g11', 'g29', 'g26', 'g27', 'wb10'])
+    expect(openRequired(c20)).toEqual(['hx1', 'wb11', 'g11', 'g26', 'wb12', 'g27', 'd10'])
+    expect(openRequired(legacy)).toEqual(['hx1', 'wb11', 'd7', 'd6', 'g11', 'g29', 'g26', 'wb12', 'g27', 'wb10'])
     expect(openRequired(mitte)).toEqual(['hx1'])
   })
   it('Gipfel, Rückschau und Abzeichen bleiben erreicht', () => {
@@ -310,7 +310,9 @@ describe('Neuordnung in Etappen (Stufe 10)', () => {
       const s = stationStates(PATH, p)
       PATH.forEach((x, i) => { if (x.type && x.type !== 'goal' && isNodeDone(x, p)) expect(s[i], `${at}: ${x.id}`).toBe('done') })
       const cur = nextOpenIndex(PATH, p)
-      expect(s.filter(x => x === 'current').length, at).toBe(n === OLD_ORDER.length ? 0 : 1)
+      // Wer alles Alte geschafft hat, bekommt als Nächstes das später Eingefügte (Stufe 12).
+      expect(s.filter(x => x === 'current').length, at).toBe(1)
+      if (n === OLD_ORDER.length) expect(PATH[cur].id).toBe('wb11')
       // Vor current liegt kein ungespieltes Kapitel.
       const skipped = PATH.slice(0, cur).filter(x => x.type === 'chapter' && !isNodeDone(x, p)).map(x => x.id)
       expect(skipped, at).toEqual([])
@@ -318,6 +320,12 @@ describe('Neuordnung in Etappen (Stufe 10)', () => {
       const t = requiredTally(PATH, p)
       expect(t.done, at).toBe(doneCount(p))
     }
+  })
+  it('die ganze alte Reise plus die Neuzugänge aus Stufe 12 → nichts mehr offen', () => {
+    const p = oldPrefix(OLD_ORDER.length)
+    p.completedWordBlocks.push('wb11', 'wb12')
+    p.completedDialogs.push('d10', 'd11', 'd12')
+    expect(nextOpenIndex(PATH, p)).toBe(PATH.length)
   })
   it('für jeden alten Stand vor Tokyo: bis current fehlt nichts (außer hx1) – auch keine Basis-Grammatik', () => {
     for (let n = 1; n <= OLD_ORDER.indexOf('c7'); n++) {

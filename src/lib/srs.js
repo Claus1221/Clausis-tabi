@@ -2,7 +2,7 @@ import { C } from '../theme.js'
 import { KANA_DATA } from '../data/kana.js'
 import { WORD_BY_KANJI } from '../data/words.js'
 import { CHAPTER_WORD } from '../data/chapters.js'
-import { SRS_STAGE_BOUNDS } from '../useProgress.js'
+import { SRS_STAGE_BOUNDS, elapsedDays, localDate } from '../useProgress.js'
 import { isGrammarKey, topicForKey } from './grammarSrs.js'
 import { isSentenceKey, sentenceInfo } from './sentences.js'
 
@@ -110,6 +110,24 @@ export function srsStageIndex(entry) {
   if (!entry) return 0
   for (let i = SRS_STAGES.length - 1; i >= 0; i--) if (SRS_STAGES[i].test(entry)) return i
   return 0
+}
+
+// Stark überfällig: mindestens ein ganzes Intervall UND eine Woche über die Zeit. Gerechnet ab
+// der letzten Bewertung (elapsedDays), nicht ab `due` – nach einer Rückkehr werden Fälligkeiten
+// nach hinten verteilt, ohne dass die Karte wiederholt wurde.
+export const OVERDUE_MIN_DAYS = 7
+function lateness(entry, today) {
+  const interval = entry?.interval || 0
+  if (interval < 1) return 0
+  const late = elapsedDays(entry, today) - interval
+  return late >= OVERDUE_MIN_DAYS ? late / interval : 0
+}
+// Kenntnisstufe von HEUTE: die gespeicherte Stufe, bei stark überfälligen Karten eine niedriger,
+// ab dem dreifachen Intervall zwei. Nur für Darstellung und Übungsform (verblasste Sterne,
+// Satz tippen); der Wiederholungsplan selbst rechnet weiter mit dem gespeicherten Intervall.
+export function currentStageIndex(entry, today = localDate()) {
+  const r = lateness(entry, today)
+  return Math.max(0, srsStageIndex(entry) - (r >= 3 ? 2 : r >= 1 ? 1 : 0))
 }
 
 // Japanische Schrift: Hiragana, Katakana (auch Halbbreite), Kanji, 〜 und 々.

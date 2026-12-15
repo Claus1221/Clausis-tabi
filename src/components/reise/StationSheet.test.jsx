@@ -26,6 +26,13 @@ describe('StationSheet – Kapitel', () => {
     expect(html).toContain('🎯 Kurz üben')
     expect(html).toContain('Nochmal erleben')
   })
+  it('lange nicht wiederholt: Sterne verblasst, Bestwert bleibt', () => {
+    const old = Object.fromEntries(chapterSrsKeys(c1).map(k => [k, { ...card('2026-12-30', 15), lr: '2026-08-01' }]))
+    const html = render({ type: 'chapter', id: 'c1' }, { completedChapters: ['c1'], chapterStars: { c1: 4 }, srs: old })
+    expect(html).toContain('4 / 5')
+    expect(html).toContain('4 von 5 Sternen, verblasst')
+    expect(html).toContain('Dein Bestwert bleibt')
+  })
   it('nachträglich ergänzte Wörter: Neue Wörter entdecken', () => {
     const html = render({ type: 'chapter', id: 'c1' }, { completedChapters: ['c1'], srs: {} })
     expect(html).toContain('neue Wörter warten')

@@ -157,9 +157,36 @@ function relaxedLapseInterval(interval) {
 // Abruf noch am selben Tag statt erst morgen (untertägiger Wiederholungsschritt).
 export const LAPSE_RETRY_HOURS = 4
 
+// Nach einem Rückfall bringt das nächste Bestehen die Karte höchstens so viele Tage weit.
+// Ohne Grenze käme sie nach relaxedLapseInterval × ease erst in rund zwei Monaten wieder –
+// vier Stunden nach dem Vergessen.
+export const LAPSE_PASS_MAX = 7
+// Anteil der tatsächlich überstandenen Zeit, der beim Bestehen als Intervall angerechnet wird.
+export const ELAPSED_CREDIT = 0.8
+
+// Ganze Tage seit der letzten Bewertung. `lr` (Tag der letzten Bewertung, schreibt reviewCard)
+// fehlt bei alten Karten – dann gilt due − interval. Nie negativ, ohne Fälligkeit 0.
+export function elapsedDays(entry, today = localDate()) {
+  const num = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000 }
+  const last = entry?.lr ? num(entry.lr) : entry?.due ? num(entry.due) - (entry.interval || 0) : NaN
+  const n = num(today) - last
+  return n > 0 ? n : 0
+}
+
 // ─── SRS (SM-2-Algorithmus) ───────────────────────────────────────────────────
 // quality: 1 = Nochmal (vergessen), 3 = Schwer, 4 = Gut, 5 = Leicht.
-export function sm2(prev, quality) {
+// Zwei Zusätze für Rückkehrer:
+//   • Wer eine Karte nach langer Pause noch sicher weiß (Gut/Leicht), hat mehr gezeigt, als ihr
+//     Intervall verlangte: Es zählen mindestens 80 % der überstandenen Tage. Bei „Schwer“ nicht –
+//     die Erinnerung war knapp. Auch nicht für Karten, die noch nie bestanden wurden (reps 0).
+//   • Nach „Nochmal“ trägt die Karte `lapsed: true`; das nächste Bestehen bringt sie höchstens
+//     LAPSE_PASS_MAX Tage weit und setzt es auf false (nicht weglassen: gespeichert wird per
+//     Merge, ein fehlendes Feld bliebe stehen). Eine untertägige Fälligkeit („T“) schreibt nur
+//     ein Rückfall; sie zählt immer, auch neben lapsed: false – ältere App-Versionen auf einem
+//     zweiten Gerät kennen das Feld nicht.
+export function sm2(prev, quality, today = localDate()) {
+  const lapsed = prev?.lapsed === true || (typeof prev?.due === 'string' && prev.due.includes('T'))
+  const survived = prev?.reps > 0 && quality >= 4 ? Math.round(elapsedDays(prev, today) * ELAPSED_CREDIT) : 0
   let ease = prev?.ease ?? 2.5
   let interval = prev?.interval ?? 0
   let reps = prev?.reps ?? 0
@@ -177,12 +204,16 @@ export function sm2(prev, quality) {
     if (reps === 1) interval = 1
     else if (reps === 2) interval = 6
     else interval = Math.round(interval * ease)
+    interval = lapsed ? Math.min(interval, LAPSE_PASS_MAX) : Math.max(interval, survived)
     due = addDays(interval)
   }
   ease = ease + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02))
   if (ease < 1.3) ease = 1.3
 
-  return { ease: Math.round(ease * 100) / 100, interval, reps, due }
+  const next = { ease: Math.round(ease * 100) / 100, interval, reps, due }
+  if (quality < 3) next.lapsed = true
+  else if (lapsed) next.lapsed = false
+  return next
 }
 
 // Welche der gelernten Karten (`learned`, z. B. aus lib/learned.js) sind jetzt
@@ -221,14 +252,20 @@ export function computeStats(progress) {
 // waren, in Prioritäts-Reihenfolge (`keys`, z. B. lib/reviewPlan.js: backlogKeys) auf
 // die nächsten Tage verteilt: due = heute + 1 + floor(i / 15), höchstens + 14 (bei mehr
 // als 210 Karten entsprechend mehr pro Tag, siehe backlogPerDay). Karten
-// werden nur nach HINTEN verschoben, nie nach vorn; nur `due` ändert sich (Deep-Merge
-// lässt ease/interval/reps/Notiz unberührt).
+// werden nur nach HINTEN verschoben, nie nach vorn; ease/interval/reps/Notiz bleiben
+// (Deep-Merge).
 export const BACKLOG_PER_DAY = 15
 export const BACKLOG_MAX_DAYS = 14
-// Karte ohne Eintrag bekommt einen vollständigen Start-Eintrag, sonst nur `due`.
+// Karte ohne Eintrag bekommt einen vollständigen Start-Eintrag, sonst nur `due` – plus das, was
+// bisher allein in der alten Fälligkeit steckte und sonst mit ihr verloren ginge: den Tag der
+// letzten Bewertung (`lr` = due − interval, siehe elapsedDays) und den Rückfall (`lapsed`).
 function duePatch(entry, due) {
   if (entry?.due && String(entry.due).slice(0, 10) >= due) return null
-  return entry && entry.due != null ? { due } : { ease: entry?.ease ?? 2.5, interval: entry?.interval ?? 0, reps: entry?.reps ?? 0, due }
+  if (entry?.due == null) return { ease: entry?.ease ?? 2.5, interval: entry?.interval ?? 0, reps: entry?.reps ?? 0, due }
+  const p = { due }
+  if (!entry.lr && entry.reps > 0 && entry.interval > 0) p.lr = dayPlus(entry.due, -entry.interval)
+  if (entry.lapsed !== true && String(entry.due).includes('T')) p.lapsed = true
+  return p
 }
 // Mehr als 14 × 15 Karten: gleichmäßig auf die 14 Tage statt alles Übrige auf den letzten.
 export const backlogPerDay = n => Math.max(BACKLOG_PER_DAY, Math.ceil((n || 0) / BACKLOG_MAX_DAYS))

@@ -5,6 +5,7 @@ import { speak } from '../lib/speech.js'
 import { SPEECH_INPUT_SUPPORTED, startListening, stopListening } from '../lib/listen.js'
 import { SRS_RATINGS, feedbackColor } from '../lib/srs.js'
 import { sentenceInfo, sentenceFormat, listenChoices, spokenMatches, sentenceOfKey } from '../lib/sentences.js'
+import { renderFuri } from '../lib/furigana.jsx'
 import { BuildStep } from './BuildStep.jsx'
 import { CardNote } from './japanese.jsx'
 import { Card, Btn } from './ui.jsx'
@@ -158,8 +159,8 @@ export function SentenceCard({ sentenceKey, onRate, badge, speechSupported = SPE
         <button onClick={() => speak(s.say)} title="Anhören" aria-label="Anhören"
           style={{ position: 'absolute', top: 8, right: 10, background: 'none', border: 'none', fontSize: 18, cursor: 'pointer' }}>🔊</button>
         <div style={{ fontWeight: 700, color: result ? C.matcha : C.shu, marginBottom: 8 }}>{result ? '✓ Richtig!' : '✗ Noch nicht'}</div>
-        <div style={{ fontSize: 24, fontFamily: JP, lineHeight: 1.4, marginBottom: 4 }}>{s.jp}</div>
-        {s.kana && s.kana !== s.jp && <div style={{ fontSize: 15, fontFamily: JP, color: C.indigo, marginBottom: 4 }}>{s.kana}</div>}
+        <div style={{ fontSize: 24, fontFamily: JP, lineHeight: s.furi ? 1.9 : 1.4, marginBottom: 4 }}>{s.furi ? renderFuri(s.furi) : s.jp}</div>
+        {!s.furi && s.kana && s.kana !== s.jp && <div style={{ fontSize: 15, fontFamily: JP, color: C.indigo, marginBottom: 4 }}>{s.kana}</div>}
         <div style={{ fontSize: 14, color: C.textMuted }}>„{s.de}"</div>
       </Card>
       {!check && <CardNote itemKey={sentenceKey} />}

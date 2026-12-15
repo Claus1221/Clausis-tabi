@@ -113,9 +113,10 @@ export function Btn({ children, onClick, variant = 'primary', style, disabled })
   )
 }
 
-export function Stars({ count, max = 5, size = 13, gap = 1 }) {
+// faded: der Bestwert steht noch, die Wörter sind aber lange überfällig (chapterStarsFaded).
+export function Stars({ count, max = 5, size = 13, gap = 1, faded = false }) {
   return (
-    <span style={{ display: 'inline-flex', gap, lineHeight: 1, whiteSpace: 'nowrap' }} aria-label={`${count} von ${max} Sternen`}>
+    <span style={{ display: 'inline-flex', gap, lineHeight: 1, whiteSpace: 'nowrap', opacity: faded ? 0.45 : undefined }} aria-label={`${count} von ${max} Sternen${faded ? ', verblasst' : ''}`}>
       {Array.from({ length: max }, (_, i) => (
         <span key={i} style={{ fontSize: size, color: i < count ? '#E8B84B' : C.washiDark }}>{i < count ? '★' : '☆'}</span>
       ))}

@@ -24,7 +24,7 @@ describe('Etappen-Übersicht', () => {
     const v = overviewStages(c20, {})
     expect(v.current).toBe(7)
     expect(v.stages.map(s => s.stamp)).toEqual([...Array(7).fill('stamped'), 'none', 'none', 'none'])
-    expect(v.stages[7]).toMatchObject({ id: 'e8', state: 'current', done: 10, total: 12 })
+    expect(v.stages[7]).toMatchObject({ id: 'e8', state: 'current', done: 10, total: 13 })
     expect(detourStages(v)).toEqual([6, 5])
   })
 })

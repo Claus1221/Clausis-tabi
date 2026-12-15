@@ -1,4 +1,4 @@
-import { DIALOGS, DIALOG_LEX, LEX_MAXLEN } from '../data/dialogs.js'
+import { DIALOGS, DIALOG_LEX, DIALOG_FURI, LEX_MAXLEN } from '../data/dialogs.js'
 import { WORD_BLOCKS } from '../data/words.js'
 import { CHAPTERS } from '../data/chapters.js'
 import { SRS_STAGE_BOUNDS } from '../useProgress.js'
@@ -24,6 +24,14 @@ export function lexTokens(line) {
   return out
 }
 
+// Dieselbe Zeile mit Kanji und Lesung: „えきは どこですか？“ → „駅(えき)は どこですか？“
+// (data/dialogs.js: DIALOG_FURI; gezeichnet von lib/furigana.jsx: renderFuri). Nur für die
+// geschriebenen Szenen-Texte – in frei erzeugten Zeilen (KI-Gespräch) könnte die Zerlegung
+// ein Wort falsch abtrennen und ein falsches Kanji zeigen.
+export function lineFuri(line) {
+  return lexTokens(line || '').map(t => DIALOG_FURI[t.t] || t.t).join('')
+}
+
 // ─── Was eine Szene verlangt, was die Reise lehrt ────────────────────────────
 // Freigeschaltet wird eine Szene überall nach ihrem Pfadzustand (lib/path.js,
 // lib/situations.js). Die Hilfen hier leiten ab, welche Wörter und welche Grammatik
@@ -31,7 +39,7 @@ export function lexTokens(line) {
 // und welche Vokabeln die Reise lehrt (Wortschatz-Grenze im freien Gespräch, lib/talk.js).
 
 // Partikeln/Kopula werden über die Grammatik geprüft, nicht als „Vokabel".
-export const ROLE_GRAMMATICAL = new Set(['は', 'が', 'を', 'に', 'で', 'の', 'か', 'へ', 'と', 'も', 'よ', 'です'])
+export const ROLE_GRAMMATICAL = new Set(['は', 'が', 'を', 'に', 'で', 'の', 'か', 'へ', 'と', 'も', 'よ', 'ね', 'より', 'です', 'でした'])
 
 // Welches Grammatik-Thema (g-ID) verlangt ein Antwort-Token? null = keins.
 export function tokenGrammarId(tok) {
@@ -43,6 +51,21 @@ export function tokenGrammarId(tok) {
   if ((tok.t === 'に' || tok.t === 'で') && /Partikel|Richtung|Ziel|Mittel/.test(b)) return 'g5'
   if (tok.t === 'か') return 'g8'
   if (tok.t === 'の' && /Partikel|Besitz|Verbindung/.test(b)) return 'g9'
+  // Ab g12: Partikeln am Wort selbst, Verb- und Zahlformen an der Aufbau-Beschreibung des
+  // Lexikons. Vor den allgemeinen Regeln g6/g7, die sonst alles Höfliche abfingen.
+  if (tok.t === 'も' && /Partikel/.test(b)) return 'g12'
+  if (tok.t === 'と' && /Partikel/.test(b)) return 'g13'
+  if (tok.t === 'へ') return 'g14'
+  if (/Uhrzeit/.test(b)) return 'g15'
+  if (tok.t === 'でした' || (/Adjektiv/.test(b) && /Vergangenheit/.test(b))) return 'g16'
+  if (tok.t === 'ね') return 'g17'
+  if (/～ませんか/.test(b)) return 'g20'
+  if (/Verlaufsform/.test(b)) return 'g21'
+  if (tok.t === 'より') return 'g22'
+  if (/Zählwort/.test(b)) return 'g23'
+  if (/Verb (いる|ある)/.test(b)) return 'g24'
+  if (/Wunschform/.test(b)) return 'g25'
+  if (/～ましょうか/.test(b)) return 'g29'
   if (/Verb/.test(b) && /höflich/.test(b)) return 'g6' // ます-Form
   if (/Adjektiv/.test(b)) return 'g7'
   return null
@@ -150,10 +173,10 @@ const sceneTurns = scene => scene?.turns || (scene?.from || []).flatMap(id => DI
 // Bedeutungen fast gleich? („Vielen Dank.“ ~ „Danke.“, „Was kostet das?“ ~ „Was
 // kostet das hier?“, „Ja, bitte.“ ~ „Ja, bitte sehr.“) – sonst stünden zwei richtige
 // Antworten zur Wahl und die zweite würde als falsch gewertet. Verglichen wird ohne
-// Groß-/Kleinschreibung, Satzzeichen und Füllwörter; enthält die eine die andere,
+// Groß-/Kleinschreibung, Satzzeichen und Füllwörter (Ziffern zählen: 680 ≠ 3.600 Yen); enthält die eine die andere,
 // gelten sie als gleich (lieber ein Ablenker zu wenig verworfen als zwei richtige).
 const FILLER = new Set(['vielen', 'sehr', 'hier'])
-const normDe = de => (de || '').toLowerCase().replace(/[^a-zäöüß ]+/g, ' ')
+const normDe = de => (de || '').toLowerCase().replace(/[^a-z0-9äöüß ]+/g, ' ')
   .split(/\s+/).filter(w => w && !FILLER.has(w)).join(' ')
 export function sameMeaning(a, b) {
   const x = normDe(a), y = normDe(b)

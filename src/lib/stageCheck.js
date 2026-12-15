@@ -98,6 +98,7 @@ export const checkNodeOf = (stageId, path = PATH) => path.find(n => n.type === '
 // ── Aufgaben ─────────────────────────────────────────────────────────────────
 export const CHECK_MAX = 10
 export const CHECK_MIN = 8
+export const CHECK_HEAR = 3
 
 // Wörter einer Station mit eigener Aufnahme (Feld kana wird gesprochen): Wörter der
 // Kana-Lektion bzw. des Wortblocks.
@@ -114,7 +115,7 @@ const uniqueBy = (list, keyOf) => {
 // Ablenker für Sätze, deren Bauen sonst nichts abfragt (lib/sentences.js: trivialBuild): die
 // Anfangswörter anderer Sätze DERSELBEN Etappe („たすけて|ください“ + けいさつ, 飲んで). Ohne
 // Füll- und Zeigewörter – die könnten den Satz ergänzen, statt ihn falsch zu machen.
-const FILLERS = new Set(['はい', 'すみません', 'じゃあ', 'ちょっと', 'これ', 'ここ', 'そう'])
+const FILLERS = new Set(['はい', 'いいえ', 'すみません', 'じゃあ', 'ちょっと', 'これ', 'ここ', 'そう'])
 export function stageDistractors(s, pool, { rng = Math.random, max = 2 } = {}) {
   const own = new Set(sentenceTiles(s))
   const words = pool.map(o => sentenceTiles(o)[0]).filter(t => t && !own.has(t) && !FILLERS.has(t) && !/(です|ます)$/.test(t))
@@ -126,7 +127,7 @@ export function stageDistractors(s, pool, { rng = Math.random, max = 2 } = {}) {
 // Spracherkennung wird Sprechen zu Bauen). Anders als in der Wiederholung bleibt auch
 // triviales Bauen beim Bauen, mit Ablenkern aus der Etappe (`extra`): Sonst bestünde der
 // Check ohne Spracherkennung in e2 und e10 fast nur aus Hören. Der Satz zum
-// Kann-Satz der Etappe ist immer dabei. Hat die Etappe weniger als CHECK_MIN Sätze (e1, e5),
+// Kann-Satz der Etappe ist immer dabei. Hat die Etappe weniger als CHECK_MIN Sätze (e1),
 // füllen Wort-Hörfragen auf (Wort hören → Bedeutung wählen, Ablenker wie im Lektionsquiz).
 // progress (optional): Sätze und Wörter ERLEDIGTER Stationen zuerst – wer eine Etappe mit
 // erlassenen Lücken abgeschlossen hat, wird nicht nach nie Gesehenem gefragt, solange
@@ -137,11 +138,19 @@ export function stageCheckDeck(stageId, { rng = Math.random, speechSupported = f
   const seenNode = n => !progress || isNodeDone(n, progress)
   const groups = [nodes.filter(seenNode), nodes.filter(n => !seenNode(n))]
   const core = STAGE_BY_ID[stageId]?.canDoSentence
-  const sentences = groups.map(g => shuffle(g.flatMap(n => sentencesForStation(n.id)), rng).sort((a, b) => (b.id === core) - (a.id === core)))
+  // Alltagssätze ohne Szene oder Kapitel (source 'everyday') lernt man erst auf ihrer Karte, und
+  // die kommt gestaffelt ab morgen. Solange sie nicht geübt sind, kommen sie nur dran, wenn sonst
+  // nichts da ist – der Check fragt, was in der Etappe vorkam.
+  const unseen = s => !!progress && s.source.type === 'everyday' && !(progress.srs?.[sentenceKey(s.id)]?.reps > 0)
+  const sentences = groups.map(g => shuffle(g.flatMap(n => sentencesForStation(n.id)), rng)
+    .sort((a, b) => (b.id === core) - (a.id === core) || unseen(a) - unseen(b)))
   const words = groups.map(g => uniqueBy(shuffle(g.flatMap(stationWords), rng), w => w.kana))
   const allWords = uniqueBy(words.flat(), w => w.kana)
 
-  const picked = uniqueBy(sentences[0], s => normJp(s.jp)).slice(0, CHECK_MAX).map(s => ({ s }))
+  // Höchstens CHECK_HEAR Sätze des Gegenübers (hearOnly) – sonst würde in e6 (Preise, Kasse)
+  // aus dem Check eine reine Hörübung.
+  let hear = 0
+  const picked = uniqueBy(sentences[0], s => normJp(s.jp)).filter(s => !s.hearOnly || hear++ < CHECK_HEAR).slice(0, CHECK_MAX).map(s => ({ s }))
   const addWords = list => {
     for (const w of list) {
       if (picked.length >= CHECK_MIN) return
@@ -153,13 +162,24 @@ export function stageCheckDeck(stageId, { rng = Math.random, speechSupported = f
   addWords(words[0])
   for (const s of sentences[1]) {
     if (picked.length >= CHECK_MIN) break
-    if (!picked.some(x => x.s && normJp(x.s.jp) === normJp(s.jp))) picked.push({ s })
+    if (s.hearOnly && hear >= CHECK_HEAR) continue
+    if (picked.some(x => x.s && normJp(x.s.jp) === normJp(s.jp))) continue
+    picked.push({ s })
+    if (s.hearOnly) hear++
   }
   addWords(words[1])
 
   const pool = sentences.flat()
-  let turn = 0
+  // hearOnly ist immer Hören und verbraucht je eine Hör-Runde der übrigen Sätze: So bleibt
+  // Hören auch ohne Spracherkennung höchstens die Hälfte.
+  let turn = 0, spent = picked.filter(x => x.s?.hearOnly).length
+  const formatOf = s => {
+    if (s.hearOnly) return 'listen'
+    let f = sentenceFormat({ reps: turn++ }, { speechSupported })
+    if (f === 'listen' && spent > 0) { spent--; f = sentenceFormat({ reps: turn++ }, { speechSupported }) }
+    return f
+  }
   return shuffle(picked, rng).map(({ s, w, options }) => (s
-    ? { kind: 'sentence', id: sentenceKey(s.id), key: sentenceKey(s.id), format: sentenceFormat({ reps: turn++ }, { speechSupported }), extra: trivialBuild(s) ? stageDistractors(s, pool, { rng }) : [] }
+    ? { kind: 'sentence', id: sentenceKey(s.id), key: sentenceKey(s.id), format: formatOf(s), extra: trivialBuild(s) ? stageDistractors(s, pool, { rng }) : [] }
     : { kind: 'word', id: `w:${w.kana}`, word: w, options }))
 }

@@ -3,7 +3,8 @@ import { CHAPTER_BY_ID } from '../data/chapters.js'
 import { PATH } from '../data/path.js'
 import { isNodeDone } from './path.js'
 import { tokenize, distractorCandidates } from './buildTiles.js'
-import { sameMeaning } from './dialog.js'
+import { sameMeaning, lineFuri } from './dialog.js'
+import { furiText } from './furi.js'
 import { normalizeJa, similarity } from './listen.js'
 
 // ─── Satzkarten (s:<id>) ─────────────────────────────────────────────────────
@@ -21,6 +22,16 @@ export const sentenceOfKey = key => (isSentenceKey(key) ? sentenceById(key.slice
 // Was die Sprachausgabe bekommt: der vertonte Text (say, sonst jp – siehe data/sentences.js).
 export const sentenceSay = s => (s ? s.say || s.jp : '')
 
+// Derselbe Satz mit Kanji und Lesung (Schreibweise: lib/furi.js) für die Anzeige: eigenes
+// furi → bei Szenen-Antworten das Lexikon (wie in der Szene selbst) → null. Kapitel-Sätze
+// stehen schon mit Kanji da und zeigen ihre Lesung als eigene Zeile (kana).
+export function sentenceFuri(s) {
+  if (s?.furi) return s.furi
+  if (s?.source?.type !== 'dialog') return null
+  const f = lineFuri(s.jp)
+  return f === s.jp ? null : f
+}
+
 // Bau-Kacheln eines Satzes: eigene tiles → die Kacheln des Kapitel-Satzbau-Schritts,
 // aus dem er stammt → automatische Zerlegung (lib/buildTiles.js).
 export function sentenceTiles(s) {
@@ -37,7 +48,7 @@ export function sentenceTiles(s) {
 export function sentenceInfo(key) {
   const s = sentenceOfKey(key)
   if (!s) return null
-  return { id: s.id, jp: s.jp, kana: s.kana, de: s.de, say: sentenceSay(s), station: s.station, tiles: sentenceTiles(s) }
+  return { id: s.id, jp: s.jp, kana: s.kana, de: s.de, say: sentenceSay(s), furi: sentenceFuri(s), station: s.station, tiles: sentenceTiles(s) }
 }
 
 // Sätze, die eine Station freischaltet.
@@ -110,6 +121,7 @@ export function sentenceKeysInPlay(progress) {
 
 // ─── Abfrage-Format ──────────────────────────────────────────────────────────
 // Reihum nach der Zahl der Wiederholungen (srs-Eintrag `reps`):
+// Sätze des Gegenübers (hearOnly, z. B. 温めますか？) werden immer nur gehört.
 //   0 → 'listen'  Satz hören → deutsche Bedeutung wählen
 //   1 → 'build'   deutscher Satz → aus Kacheln (+ Ablenkern) bauen
 //   2 → 'speak'   deutscher Satz → sprechen (Spracherkennung)
@@ -117,19 +129,20 @@ export function sentenceKeysInPlay(progress) {
 // Nach „Nochmal“ wieder das leichteste Format ('listen'): sm2 (useProgress.js) setzt
 // reps bei einem Fehler nur auf max(2, reps−1) – reps allein schickte die Karte sonst
 // gerade nach einem Fehler ins schwerste Format (und hielte sie dort fest). Erkennbar ist
-// der Rückfall an der untertägigen Fälligkeit: nur sm2 nach „Nochmal“ schreibt einen
-// Zeitstempel ('YYYY-MM-DDTHH:mm', addHours), sonst steht dort ein reiner Tag.
+// der Rückfall an `lapsed: true` (bleibt auch, wenn die Fälligkeit nach einer Pause verteilt
+// wird) oder an der untertägigen Fälligkeit ('YYYY-MM-DDTHH:mm'), die nur sm2 nach
+// „Nochmal“ schreibt.
 // Mit `sentence`: Ist Bauen für diesen Satz wertlos (≤ 3 Kacheln und kein Ablenker –
 // die Reihenfolge ergibt sich von selbst), kommt stattdessen Sprechen bzw. Hören.
 export const SENTENCE_FORMATS = ['listen', 'build', 'speak']
-export const lapsedCard = card => typeof card?.due === 'string' && card.due.includes('T')
+export const lapsedCard = card => card?.lapsed === true || (typeof card?.due === 'string' && card.due.includes('T'))
 export function trivialBuild(s) {
   if (!s) return false
   const tiles = sentenceTiles(s)
   return tiles.length <= 3 && distractorCandidates(tiles).length === 0
 }
 export function sentenceFormat(card, { speechSupported = false, sentence = null } = {}) {
-  if (lapsedCard(card)) return 'listen'
+  if (sentence?.hearOnly || lapsedCard(card)) return 'listen'
   const reps = Math.max(0, Math.floor(Number(card?.reps) || 0))
   let f = SENTENCE_FORMATS[reps % SENTENCE_FORMATS.length]
   if (f === 'speak' && !speechSupported) f = 'build'
@@ -140,7 +153,8 @@ export function sentenceFormat(card, { speechSupported = false, sentence = null 
 // ─── Hören: vier deutsche Bedeutungen ────────────────────────────────────────
 // Richtig ist s.de; Ablenker sind Bedeutungen ANDERER Sätze – ohne Doppelte und ohne
 // Fast-Synonyme (lib/dialog.js: sameMeaning, wie die Hörfrage der Szenen), sonst
-// stünden zwei richtige Antworten zur Wahl. → gemischte Liste mit bis zu `n` Einträgen.
+// stünden zwei richtige Antworten zur Wahl. Sätze derselben `group` zuerst: Nach „Das macht
+// 680 Yen“ fragt man mit anderen Preisen, sonst genügte es, „Yen“ zu hören. → gemischte Liste mit bis zu `n` Einträgen.
 function shuffleWith(list, rng) {
   const a = [...list]
   for (let i = a.length - 1; i > 0; i--) {
@@ -152,7 +166,9 @@ function shuffleWith(list, rng) {
 export function listenChoices(s, { rng = Math.random, n = 4, pool = SENTENCES } = {}) {
   if (!s) return []
   const chosen = [s.de]
-  for (const o of shuffleWith(pool, rng)) {
+  const mixed = shuffleWith(pool, rng)
+  const ordered = s.group ? [...mixed.filter(o => o.group === s.group), ...mixed.filter(o => o.group !== s.group)] : mixed
+  for (const o of ordered) {
     if (chosen.length >= n) break
     if (!o?.de || o.id === s.id || normJp(o.jp) === normJp(s.jp)) continue
     if (chosen.some(de => sameMeaning(de, o.de))) continue
@@ -167,7 +183,8 @@ export function listenChoices(s, { rng = Math.random, n = 4, pool = SENTENCES } 
 // (≥ SPOKEN_MIN) und kein anderer Kernsatz anderer Bedeutung besser passt – sonst ginge etwa
 // „コーヒーを ください“ für „メニューを ください“ durch.
 export const SPOKEN_MIN = 0.6
-const formsOf = s => [s.jp, s.kana, s.say].filter(Boolean)
+// furi ohne Lesungen = die Schreibung mit Kanji, wie sie die Spracherkennung liefert.
+const formsOf = s => [s.jp, s.kana, s.say, s.furi && furiText(s.furi)].filter(Boolean)
 function bestScore(s, heard) {
   let best = 0
   for (const f of formsOf(s)) {
@@ -177,7 +194,9 @@ function bestScore(s, heard) {
   return best
 }
 export function spokenMatches(s, transcripts, { pool = SENTENCES } = {}) {
-  const heard = (transcripts || []).filter(Boolean).map(normalizeJa).filter(Boolean)
+  // must: Ohne dieses Wort ist der Satz falsch, so ähnlich er sonst klingt (die Zahl).
+  const heard = (transcripts || []).filter(Boolean).map(normalizeJa)
+    .filter(h => h && (!s?.must || (h.includes(s.must) && !h.includes('じゅう' + s.must))))
   if (!s || !heard.length) return false
   const own = bestScore(s, heard)
   if (own < SPOKEN_MIN) return false

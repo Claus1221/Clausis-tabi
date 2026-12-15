@@ -3,6 +3,8 @@ import { C, JP } from '../theme.js'
 import { KANJI_ORIGIN } from '../data/kanjiOrigin.js'
 import { speak, speakTokens, copyText } from '../lib/speech.js'
 import { lexTokens } from '../lib/dialog.js'
+import { DIALOG_FURI } from '../data/dialogs.js'
+import { renderFuri } from '../lib/furigana.jsx'
 import { ProgressCtx } from '../state/ProgressContext.js'
 import { Card, Btn } from './ui.jsx'
 
@@ -243,7 +245,9 @@ export function TappableSentence({ ex }) {
 
 // Eine japanische Zeile, bei der jedes bekannte Wort antippbar ist und seine
 // Bedeutung + den grammatischen Aufbau zeigt (gleiches Muster wie StoryLine).
-export function TappableJp({ text, size = 19, hint = false }) {
+// `furi`: bekannte Wörter in Kanji mit Lesung darüber – nur für geschriebene Szenen-Texte
+// (siehe lib/dialog.js: lineFuri), nicht für frei erzeugte Zeilen im KI-Gespräch.
+export function TappableJp({ text, size = 19, hint = false, furi = false }) {
   const tokens = lexTokens(text)
   const [active, setActive] = useState(null)
   const tk = active != null ? tokens[active] : null
@@ -257,7 +261,7 @@ export function TappableJp({ text, size = 19, hint = false }) {
             <span key={i} role="button" onClick={() => setActive(on ? null : i)}
               style={{ cursor: 'pointer', borderRadius: 4, padding: '0 1px',
                 borderBottom: `2px dotted ${on ? C.shu : `${C.indigo}66`}`,
-                background: on ? `${C.shu}22` : 'transparent' }}>{t.t}</span>
+                background: on ? `${C.shu}22` : 'transparent' }}>{furi && DIALOG_FURI[t.t] ? renderFuri(DIALOG_FURI[t.t]) : t.t}</span>
           )
         })}
       </div>

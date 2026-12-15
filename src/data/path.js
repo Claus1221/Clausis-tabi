@@ -93,6 +93,8 @@ export const PATH = [
   { type: 'kana', id: 'k4' },
   { type: 'kana', id: 'k5' },
   { type: 'chapter', id: 'c10' },
+  // Schilder am Bahnhof (改札, 乗り換え …) – direkt vor dem Fahrkartenkauf
+  { type: 'word', id: 'wb11' },
   { type: 'dialog', id: 'd7' },
   { type: 'talk', id: 't-d7', optional: true },
   // c11 braucht の (店の中)
@@ -110,6 +112,8 @@ export const PATH = [
   { type: 'grammar', id: 'g29' },
   { type: 'grammar', id: 'g26' },
   { type: 'chapter', id: 'c13' },
+  // Schilder an der Tür (営業中, 禁煙 …) – vor den Verboten (g27)
+  { type: 'word', id: 'wb12' },
   { type: 'grammar', id: 'g27' },
   { type: 'chapter', id: 'c14' },
   { type: 'check', id: 'check-e5', optional: true },
@@ -143,6 +147,9 @@ export const PATH = [
   { type: 'grammar', id: 'g13' },
   { type: 'chapter', id: 'c18' },
   { type: 'word', id: 'wb8' },
+  // d10 spricht übers Wetter (今日は暑いです aus wb8)
+  { type: 'dialog', id: 'd10' },
+  { type: 'talk', id: 't-d10', optional: true },
   { type: 'word', id: 'wb9' },
   { type: 'grammar', id: 'g14' },
   { type: 'chapter', id: 'c19' },
@@ -150,6 +157,9 @@ export const PATH = [
   { type: 'chapter', id: 'c20' },
   { type: 'chapter', id: 'c21' },
   { type: 'chapter', id: 'c22' },
+  // d11 braucht Uhrzeit (g15) und 〜ましょう; Yukis 〜ませんか ist hier nur Vorschau auf g20
+  { type: 'dialog', id: 'd11' },
+  { type: 'talk', id: 't-d11', optional: true },
   { type: 'check', id: 'check-e8', optional: true },
   { world: '祭り', sub: 'Das Sommerfest', theme: 'garden', etappe: 'e9' },
   { type: 'grammar', id: 'g16' },
@@ -167,6 +177,9 @@ export const PATH = [
   { type: 'chapter', id: 'c27' },
   { type: 'grammar', id: 'g30' },
   { type: 'grammar', id: 'g22' },
+  // d12 vor c28: c28 ist schon der letzte volle Tag, das Fest lag davor (braucht より aus g22)
+  { type: 'dialog', id: 'd12' },
+  { type: 'talk', id: 't-d12', optional: true },
   { type: 'chapter', id: 'c28' },
   { type: 'check', id: 'check-e9', optional: true },
   { world: '空港', sub: 'Abschied', theme: 'country', etappe: 'e10' },

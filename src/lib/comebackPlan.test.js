@@ -3,6 +3,8 @@ import { comebackState, worldsOf } from './comeback.js'
 import { comebackDeck, comebackOpenDeck, kanaReviewedToday, MAX_KANA, backlogKeys, strongWorldDueKeys, recentWorldWordKeys, worldWordKeys, cardClass, reviewSummary, effectiveDailyLimit, sessionLimit, rankDueCards } from './reviewPlan.js'
 import { learnedItems, retiredKanaSet } from './learned.js'
 import { spreadBacklogPatch, staggerPatch, dayPlus, BACKLOG_MAX_DAYS, BACKLOG_PER_DAY, backlogPerDay, backlogSpreadDays } from '../useProgress.js'
+import { sm2 } from '../useProgress.js'
+import { currentStageIndex } from './srs.js'
 import { KANA_DATA, LESSONS } from '../data/kana.js'
 import { completedKanaList } from './kanaStats.js'
 import c20 from '../../test/fixtures/progress-c20.json'
@@ -112,14 +114,14 @@ describe('Rückstand: Grenzfälle', () => {
     const srs = { a: { ease: 2.1, interval: 40, reps: 6, due: '2027-03-01', note: 'x' }, b: { ease: 2.1, interval: 3, reps: 3, due: '2026-11-01' } }
     const patch = spreadBacklogPatch(srs, ['a', 'b', 'c'], TODAY)
     expect(patch.a).toBeUndefined()
-    expect(patch.b).toEqual({ due: dayPlus(TODAY, 1) }) // nur due – ease/interval/Notiz bleiben
+    expect(patch.b).toEqual({ due: dayPlus(TODAY, 1), lr: '2026-10-29' }) // ease/interval/Notiz bleiben; lr = due − interval
     expect(patch.c).toEqual({ ease: 2.5, interval: 0, reps: 0, due: dayPlus(TODAY, 1) })
   })
   it('Staffeln nach dem Kurz-Test: heute + 3 … 10 Tage, Intervalle unverändert', () => {
     const keys = Array.from({ length: 12 }, (_, i) => `k${i}`)
     const srs = Object.fromEntries(keys.map(k => [k, { ease: 2.5, interval: 30, reps: 5, due: '2026-10-01' }]))
     const patch = staggerPatch(srs, keys, TODAY)
-    const offs = Object.values(patch).map(v => Object.keys(v).length === 1 && Math.round((Date.parse(v.due) - Date.parse(TODAY)) / 864e5))
+    const offs = Object.values(patch).map(v => !('ease' in v || 'interval' in v || 'reps' in v) && Math.round((Date.parse(v.due) - Date.parse(TODAY)) / 864e5))
     expect(Math.min(...offs)).toBe(3)
     expect(Math.max(...offs)).toBe(10)
   })
@@ -174,4 +176,28 @@ describe('Wiedereinstieg mit fast nur Kana fällig (Kana-Phase)', () => {
     const deck = comebackOpenDeck(reviewed, comebackState(reviewed, TODAY), { now: NOW })
     expect(deck).toEqual(['こんにちは'])
   })
+})
+
+// Was bisher nur in der alten Fälligkeit steckte, überlebt das Verteilen (Stufe 13).
+describe('Verteilen verliert weder die überstandene Zeit noch den Rückfall', () => {
+  const real = localDateOf()
+  function localDateOf() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  for (const [name, spread] of [['spreadBacklogPatch', spreadBacklogPatch], ['staggerPatch', staggerPatch]]) {
+    it(`${name}: Karte ohne lr wird danach gleich bewertet wie davor`, () => {
+      const e = { ease: 2.5, interval: 15, reps: 4, due: dayPlus(real, -60) }
+      const after = { ...e, ...spread({ a: e }, ['a'], real).a }
+      expect(after.due > real).toBe(true)
+      expect(sm2(after, 4, real).interval).toBe(sm2(e, 4, real).interval)
+      expect(sm2(after, 4, real).interval).toBe(60)
+      expect(currentStageIndex(after, real)).toBe(currentStageIndex(e, real))
+    })
+    it(`${name}: alter Rückfall (nur Zeitstempel) bleibt erkennbar`, () => {
+      const e = { ease: 1.96, interval: 30, reps: 4, due: `${dayPlus(real, -20)}T09:00` }
+      for (const x of [e, { ...e, lapsed: false }]) {
+        const after = { ...x, ...spread({ a: x }, ['a'], real).a }
+        expect(after.lapsed).toBe(true)
+        expect(sm2(after, 4, real).interval).toBe(7)
+      }
+    })
+  }
 })

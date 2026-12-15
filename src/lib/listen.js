@@ -1,3 +1,6 @@
+import { DIALOG_FURI } from '../data/dialogs.js'
+import { furiText, furiReading } from './furi.js'
+
 // ─── Spracheingabe (Web Speech API, ja-JP) ───────────────────────────────────
 // Gegenstück zu speech.js (Ausgabe): der Nutzer SPRICHT seine Antwort in den
 // Gesprächs-Szenen, statt sie anzutippen. Zielgerät ist Android/Chrome
@@ -63,12 +66,29 @@ const KANJI_KANA = {
   '何番線': 'なんばんせん', '肉': 'にく', '近い': 'ちかい', '地図': 'ちず', '切符': 'きっぷ',
   '払え': 'はらえ', '見て': 'みて', '袋': 'ふくろ', '病院': 'びょういん', '警察': 'けいさつ',
   '気分': 'きぶん', '悪い': 'わるい', '少し': 'すこし',
+  // Stufe 12: übliche Schreibungen der Erkennung, die in den Szenen nicht als Kanji stehen.
+  // Personenzahlen müssen hier stehen: „1人です“ klänge sonst zu 67 % wie 二人です.
+  '暑い': 'あつい', '熱い': 'あつい', '綺麗': 'きれい', '9時': 'くじ', '9:00': 'くじ', '雪さん': 'ゆきさん',
+  '1つ': 'ひとつ', '一つ': 'ひとつ', '2つ': 'ふたつ', '二つ': 'ふたつ', '3つ': 'みっつ', '三つ': 'みっつ',
+  '1人': 'ひとり', '一人': 'ひとり', '2人': 'ふたり', '二人': 'ふたり',
+  '3人': 'さんにん', '三人': 'さんにん', '4人': 'よにん', '四人': 'よにん',
 }
+// Dazu die Schreibungen aus den Szenen (data/dialogs.js: DIALOG_FURI) – so gilt jedes Wort,
+// das dort mit Kanji gezeigt wird, auch gesprochen. Handgepflegte Einträge gehen vor.
+for (const f of Object.values(DIALOG_FURI)) KANJI_KANA[furiText(f)] ??= furiReading(f)
+// Yukis Name schreibt die Erkennung mal so, mal so.
+for (const n of ['由紀', '有紀', '有希', '由貴', '由希', '友紀', '優希']) KANJI_KANA[n + 'さん'] = 'ゆきさん'
+// Zahlwörter (2人, 九時, 一つ) nie mitten in einer größeren Zahl ersetzen: 12人 ist nicht „1ふたり“.
+const NUM_KEY = /^[0-9一二三四五六七八九].*[人時つ]$/
+const NUM_RE = k => new RegExp(`(^|[^0-9一二三四五六七八九十百])${k}`, 'g')
 const KANJI_KEYS = Object.keys(KANJI_KANA).sort((a, b) => b.length - a.length)
 
 export function normalizeJa(s) {
-  let t = s || ''
-  for (const k of KANJI_KEYS) t = t.split(k).join(KANJI_KANA[k])
+  // Ziffern in voller Breite (９時) zuerst auf einfache.
+  let t = (s || '').replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+  for (const k of KANJI_KEYS) {
+    t = NUM_KEY.test(k) ? t.replace(NUM_RE(k), (_, before) => before + KANJI_KANA[k]) : t.split(k).join(KANJI_KANA[k])
+  }
   t = t.replace(/[\s　。、．，！？!?・…「」『』〜~]/g, '')
   // Katakana → Hiragana (ー bleibt), damit beide Seiten gleich verglichen werden.
   return t.replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))

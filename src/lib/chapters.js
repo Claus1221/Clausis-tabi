@@ -1,6 +1,6 @@
 import { CHAPTERS, CHAPTER_BY_ID, CHAPTER_WORD } from '../data/chapters.js'
 import { WORD_BY_KANJI } from '../data/words.js'
-import { srsStageIndex } from './srs.js'
+import { srsStageIndex, currentStageIndex } from './srs.js'
 
 // Vokabel-Schlüssel für die Satz-Tipp-Schwelle: Wort-Kanji + Kapitel-Wörter
 // (Partikeln/Kana zählen nicht – nur „echte" Vokabeln entscheiden über Tippen).
@@ -8,12 +8,13 @@ const SENTENCE_VOCAB = [...Object.keys(WORD_BY_KANJI), ...Object.keys(CHAPTER_WO
 
 // Soll ein Satz getippt werden (statt aus Bausteinen gebaut)? Ja, sobald ALLE im
 // Satz erkannten Vokabeln Stufe „Gefestigt" (≥ 4 Sterne, srsStageIndex ≥ 3)
-// erreicht haben – dann wird Wiedererkennen zur aktiven Produktion (Tippen).
-export function shouldTypeSentence(answerStr, progress) {
+// erreicht haben – dann wird Wiedererkennen zur aktiven Produktion (Tippen). Es zählt die
+// Stufe von heute (currentStageIndex): Nach langer Pause wird erst wieder gebaut.
+export function shouldTypeSentence(answerStr, progress, today) {
   const srs = (progress && progress.srs) || {}
   const present = SENTENCE_VOCAB.filter(k => answerStr.includes(k))
   if (!present.length) return false
-  return present.every(k => srsStageIndex(srs[k]) >= 3)
+  return present.every(k => currentStageIndex(srs[k], today) >= 3)
 }
 
 // SRS-fähige Schlüssel eines Kapitels = seine eingeführten Vokabeln (eindeutig).
@@ -53,6 +54,16 @@ export function chapterStarsLive(chapter, progress) {
 export function chapterStarsShown(chapter, progress) {
   return Math.max((progress.chapterStars || {})[chapter.id] || 0, chapterStarsLive(chapter, progress))
 }
+// Sind die Sterne verblasst? Der Bestwert bleibt als Trophäe stehen; blass gezeichnet wird er,
+// wenn mindestens die Hälfte der eingeplanten Kapitel-Wörter stark überfällig ist
+// (lib/srs.js: currentStageIndex). Ein paar Wiederholungen bringen den Glanz zurück.
+export function chapterStarsFaded(chapter, progress, today) {
+  if (!(progress.completedChapters || []).includes(chapter.id)) return false
+  const srs = progress.srs || {}
+  const keys = chapterSrsKeys(chapter).filter(k => srs[k]?.due)
+  const faded = keys.filter(k => currentStageIndex(srs[k], today) < srsStageIndex(srs[k]))
+  return faded.length > 0 && faded.length * 2 >= keys.length
+}
 // Live-Sterne aller Kapitel (für die Höchststand-Synchronisation).
 export function computeAllChapterStars(progress) {
   const out = {}
@@ -62,18 +73,15 @@ export function computeAllChapterStars(progress) {
 
 // ─── Schwache Kapitel ────────────────────────────────────────────────────────
 // Erlebte Kapitel, deren Wörter noch nicht „halbwegs sitzen" (unter 2 Sternen),
-// schwächste zuerst. Früher sperrte ab BRAKE_LIMIT solchen Kapiteln eine Kapitel-Bremse
-// das nächste Kapitel; die gibt es nicht mehr. Heute nutzt der Heute-Kopf die Liste
-// (lib/today.js: nextAction): Ist die Tagesportion an neuen Hauptstationen erreicht, der
+// schwächste zuerst. Der Heute-Kopf nutzt die Liste (lib/today.js: nextAction): Ist die Tagesportion an neuen Hauptstationen erreicht, der
 // Tagesumfang geschafft und hat ein schwaches Kapitel noch fällige Karten, empfiehlt er
-// „Festigen: <Kapitel>“ – als Empfehlung, nie als Sperre. BRAKE_LIMIT bleibt nur als Wert für bestehende Tests stehen.
+// „Festigen: <Kapitel>“ – als Empfehlung, nie als Sperre.
 export function weakChapterList(progress) {
   return (progress.completedChapters || [])
     .map(id => CHAPTER_BY_ID[id])
     .filter(c => c && chapterStarsShown(c, progress) < 2)
     .sort((a, b) => chapterStarsShown(a, progress) - chapterStarsShown(b, progress))
 }
-export const BRAKE_LIMIT = 2
 
 // ─── Kapitel-Ablauf mit „Nochmal“-Block ──────────────────────────────────────
 // Fehler haben Folgen: Was beim ersten Versuch daneben ging, kommt am Kapitelende

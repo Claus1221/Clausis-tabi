@@ -4,9 +4,10 @@ import { TALK_BY_ID } from '../../data/talks.js'
 import { talkGate } from '../../lib/talk.js'
 import { STAGE_BY_ID } from '../../data/stages.js'
 import { pathNodeMeta, checkStageId } from '../../lib/path.js'
-import { chapterStarsShown, newChapterWords } from '../../lib/chapters.js'
+import { chapterStarsShown, chapterStarsFaded, newChapterWords } from '../../lib/chapters.js'
 import { stageStamp } from '../../lib/stageCheck.js'
 import { stationCardSummary } from '../../lib/today.js'
+import { localDate } from '../../useProgress.js'
 import { cardCount } from '../../lib/reviewPlan.js'
 import { Btn, Stars } from '../ui.jsx'
 
@@ -31,6 +32,8 @@ const STAR_HINT = [
   'Gemeistert! Du beherrschst die Vokabeln dieses Kapitels. ⛩',
 ]
 
+const FADED_HINT = 'Verblasst: Viele Wörter dieses Kapitels hast du lange nicht wiederholt. Dein Bestwert bleibt, und mit den nächsten Wiederholungen leuchten die Sterne wieder.'
+
 // Etappen-Check: bestanden → Stempel, bestes Ergebnis, „Check wiederholen“.
 
 // `now` nur für Tests (Fälligkeit der Karten).
@@ -40,6 +43,7 @@ export function StationSheet({ node, progress, now, aiReady = false, onReplay, o
   if (node.type === 'check') return <CheckSheet node={node} meta={meta} progress={progress} onReplay={onReplay} onClose={onClose} />
   const chapter = node.type === 'chapter' ? CHAPTER_BY_ID[node.id] : null
   const stars = chapter ? chapterStarsShown(chapter, progress) : 0
+  const faded = chapter ? chapterStarsFaded(chapter, progress, now && localDate(now)) : false
   const newWordsCount = chapter ? newChapterWords(chapter, progress).length : 0
   const cards = chapter ? null : stationCardSummary(node, progress, now ? { now } : undefined)
   const canPractice = !!chapter || cards.total > 0
@@ -50,10 +54,10 @@ export function StationSheet({ node, progress, now, aiReady = false, onReplay, o
 
       {chapter ? (<>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-          <Stars count={stars} size={26} gap={3} />
+          <Stars count={stars} size={26} gap={3} faded={faded} />
           <span style={{ fontSize: 13, color: C.textMuted, fontWeight: 600 }}>{stars} / 5</span>
         </div>
-        <p style={{ fontSize: 13, color: C.sumi, lineHeight: 1.6, margin: '0 0 18px' }}>{STAR_HINT[stars] || STAR_HINT[1]}</p>
+        <p style={{ fontSize: 13, color: C.sumi, lineHeight: 1.6, margin: '0 0 18px' }}>{faded ? FADED_HINT : STAR_HINT[stars] || STAR_HINT[1]}</p>
         {newWordsCount > 0 && (
           <p style={{ fontSize: 13, color: C.indigo, background: `${C.indigo}12`, border: `1px solid ${C.indigo}30`, borderRadius: 8, padding: '8px 10px', margin: '-8px 0 16px' }}>
             🆕 {newWordsCount} {newWordsCount === 1 ? 'neues Wort wartet' : 'neue Wörter warten'} – kamen später zu diesem Kapitel dazu.

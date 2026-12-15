@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { C, JP } from '../../theme.js'
 import { CHAPTER_BY_ID } from '../../data/chapters.js'
 import { TALK_BY_ID } from '../../data/talks.js'
-import { chapterStarsShown } from '../../lib/chapters.js'
+import { chapterStarsShown, chapterStarsFaded } from '../../lib/chapters.js'
 import { talkGate } from '../../lib/talk.js'
 import { sceneTorii, buildBackdrop, roadPath, STATE_PALETTE } from '../../lib/scene.jsx'
 import { pathNodeMeta, stationStates, mapStates, layoutMap, goalStars, etappeProgress, collapsibleWorlds, formatStars, checkStageId, PLAYABLE_STATES } from '../../lib/path.js'
@@ -113,11 +113,12 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
     // Pfad-Abschnitt bis zu diesem Ziel – spiegelt, wie gut die Reise bis dahin sitzt.
     const goalStarsById = goalStars(path, starsOf)
     const starsById = {}
+    const fadedIds = new Set(geo.laid.filter(n => n.node.type === 'chapter' && n.state === 'done' && chapterStarsFaded(CHAPTER_BY_ID[n.node.id], progress)).map(n => n.node.id))
     for (const n of geo.laid) if (n.node.type === 'chapter' && n.state === 'done') starsById[n.node.id] = starsOf(n.node.id)
     const metaByIdx = Object.fromEntries(geo.laid.map(n => [n.idx, pathNodeMeta(n.node)]))
-    return { ...geo, collapsible, byStart, goalStarsById, starsById, metaByIdx, stamps }
+    return { ...geo, collapsible, byStart, goalStarsById, starsById, fadedIds, metaByIdx, stamps }
   }, [path, progress, expanded, settings])
-  const { laid, headers, bands, trackH, collapsible, byStart, goalStarsById, starsById, metaByIdx, stamps } = map
+  const { laid, headers, bands, trackH, collapsible, byStart, goalStarsById, starsById, fadedIds, metaByIdx, stamps } = map
   const road = roadPath(laid.map(n => [n.x, n.y]))
   const goal = laid.find(n => n.node.type === 'goal')
   const current = laid.find(n => n.state === 'current')   // nächste offene Station
@@ -326,7 +327,7 @@ export function JourneyMap({ path, progress, aiReady = false, onStart, onSheet, 
               {(doneChapter || goalDone) && (
                 <div style={{ marginTop: 3 }}>
                   <span style={{ display: 'inline-block', background: 'rgba(239,235,224,0.85)', borderRadius: 8, padding: '1px 5px' }}>
-                    <Stars count={stars} size={11} />
+                    <Stars count={stars} size={11} faded={doneChapter && fadedIds.has(n.node.id)} />
                   </span>
                 </div>
               )}

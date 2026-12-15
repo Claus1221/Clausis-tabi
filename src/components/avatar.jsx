@@ -35,6 +35,7 @@ const ROLES = {
   passantin: { hair: 'long', hairColor: '#4A3B2E', top: '#B9705E', accessory: 'scarf' },
   schaffner: { hair: 'short', hairColor: '#2B241D', top: '#1E4368', accessory: 'cap' },
   verkaeuferin: { hair: 'long', hairColor: '#332A22', top: '#7C6A93', accessory: 'none' },
+  yuki: { hair: 'ponytail', hairColor: '#2E241C', top: '#C76B7E', accessory: 'none' },
 }
 const DEFAULT_ROLE = ROLES.passant
 
@@ -49,6 +50,7 @@ const PLACES = {
   cafe: { wall: '#E4D9CB', floor: '#8E7A64' },
   laden: { wall: '#E7E0D0', floor: '#B3A488' },
   bahnhof: { wall: '#D9DEE2', floor: '#A6A49E' },
+  matsuri: { wall: '#27324F', floor: '#5B5148' },
 }
 
 function Backdrop({ place }) {
@@ -114,6 +116,28 @@ function Backdrop({ place }) {
           {[10, 24, 38].map(x => <rect key={`b${x}`} x={x} y="57" width="11" height="13" rx="2" fill="#C9B48D" />)}
           <rect x="152" y="46" width="38" height="46" rx="3" fill="#D3C6A8" />
           <rect x="0" y="118" width="200" height="32" fill="#96825F" />
+        </>
+      )}
+      {place === 'matsuri' && (
+        <>
+          {/* Sommerfest am Abend: Feuerwerk links, Laternen-Kette oben, Stand rechts. */}
+          {[0, 45, 90, 135, 180, 225, 270, 315].map(a => (
+            <line key={a} x1="34" y1="44" x2={34 + 15 * Math.cos(a * Math.PI / 180)} y2={44 + 15 * Math.sin(a * Math.PI / 180)}
+              stroke="#F2C14E" strokeWidth="2" strokeLinecap="round" opacity="0.9" />
+          ))}
+          <path d="M0 10 Q100 26 200 10" fill="none" stroke="#8C93A8" strokeWidth="1" />
+          {[[22, 14], [62, 18], [140, 18], [180, 14]].map(([x, y]) => (
+            <g key={x}>
+              <ellipse cx={x} cy={y + 6} rx="6.5" ry="7.5" fill={C.shu} />
+              <rect x={x - 3} y={y - 2} width="6" height="2" fill="#3A2E25" />
+              <rect x={x - 3} y={y + 12.5} width="6" height="2" fill="#3A2E25" />
+            </g>
+          ))}
+          <rect x="152" y="58" width="44" height="54" fill="#8A6B4A" />
+          <path d="M148 58 L200 58 L196 44 L152 44 Z" fill="#F3EEE2" />
+          <path d="M158 58 L164 44 L172 44 L168 58 Z M178 58 L180 44 L188 44 L188 58 Z" fill={C.shu} />
+          <rect x="152" y="84" width="44" height="5" fill="#C29A6B" />
+          <rect x="0" y="112" width="200" height="3" fill="#E0B56A" opacity="0.5" />
         </>
       )}
       {place === 'bahnhof' && (

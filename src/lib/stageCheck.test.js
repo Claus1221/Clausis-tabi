@@ -38,8 +38,8 @@ describe('stageCheckDeck', () => {
       }
     })
   }
-  it('zu wenige Sätze (e1, e5): alle Sätze, aufgefüllt mit Wort-Hörfragen auf 8', () => {
-    for (const id of ['e1', 'e5']) {
+  it('zu wenige Sätze (e1): alle Sätze, aufgefüllt mit Wort-Hörfragen auf 8', () => {
+    for (const id of ['e1']) {
       const own = new Set(nodesOf(id).map(n => n.id))
       const n = SENTENCES.filter(s => own.has(s.station)).length
       expect(n).toBeLessThan(CHECK_MIN)
@@ -190,6 +190,31 @@ describe('stampOffer: höchstens der eine frische Stempel', () => {
       const p = doneThrough(last.id)
       expect(isNodeDone(last, p)).toBe(true)
       expect(stampOffer(p, launch())?.stageId, s.id).toBe(s.id)
+    }
+  })
+})
+
+describe('Sätze des Gegenübers und Alltagssätze im Check (Stufe 12)', () => {
+  const allDone = { completedLessons: [], completedWordBlocks: [], completedGrammar: [], completedChapters: [], completedDialogs: [], srs: {} }
+  const FIELD = { kana: 'completedLessons', word: 'completedWordBlocks', grammar: 'completedGrammar', chapter: 'completedChapters', dialog: 'completedDialogs' }
+  for (const s of STAGES) for (const n of nodesOf(s.id)) if (FIELD[n.type]) allDone[FIELD[n.type]].push(n.id)
+  const sentencesOf = deck => deck.filter(t => t.kind === 'sentence').map(t => sentenceOfKey(t.key))
+  it('nie geübte Alltagssätze kommen nicht dran, solange genug anderes da ist', () => {
+    for (const id of ['e2', 'e3', 'e4', 'e6', 'e7', 'e8', 'e9', 'e10']) for (let seed = 1; seed <= 20; seed++) {
+      const deck = sentencesOf(stageCheckDeck(id, { rng: seededRandom(seed), progress: allDone }))
+      expect(deck.filter(s => s.source.type === 'everyday').map(s => s.id), id).toEqual([])
+    }
+  })
+  it('geübte Alltagssätze sind dabei', () => {
+    const srs = Object.fromEntries(SENTENCES.map(s => [`s:${s.id}`, { reps: 2, interval: 6, ease: 2.5, due: '2999-01-01' }]))
+    const seen = [1, 2, 3, 4, 5].flatMap(seed => sentencesOf(stageCheckDeck('e6', { rng: seededRandom(seed), progress: { ...allDone, srs } })))
+    expect(seen.some(s => s.source.type === 'everyday')).toBe(true)
+  })
+  it('höchstens drei reine Hörsätze, auch wenn fast die ganze Etappe erlassen ist', () => {
+    const none = { ...allDone, completedGrammar: ['g23'], completedChapters: [], completedDialogs: [], completedWordBlocks: [], completedLessons: [] }
+    for (const id of ['e3', 'e5', 'e6']) for (let seed = 1; seed <= 40; seed++) {
+      const deck = stageCheckDeck(id, { rng: seededRandom(seed), progress: none })
+      expect(sentencesOf(deck).filter(s => s.hearOnly).length, id).toBeLessThanOrEqual(3)
     }
   })
 })

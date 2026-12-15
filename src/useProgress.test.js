@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { dayPlus, sm2, addDays, addHours, localDateTime, LAPSE_RETRY_HOURS, dueKana, dueItems, computeStats, isDeniedError, emptyProgress, DEFAULT_PROGRESS, progressView, afterListenerError } from './useProgress.js'
+import { dayPlus, localDate, elapsedDays, sm2, addDays, addHours, localDateTime, LAPSE_RETRY_HOURS, dueKana, dueItems, computeStats, isDeniedError, emptyProgress, DEFAULT_PROGRESS, progressView, afterListenerError } from './useProgress.js'
 
 // Werte unten sind von Hand anhand der sm2()-Formel nachgerechnet (siehe
 // useProgress.js), nicht aus der Implementierung zurückgewonnen.
@@ -48,6 +48,54 @@ describe('sm2 (SRS-Algorithmus)', () => {
     let card
     for (let i = 0; i < 20; i++) card = sm2(card, 3) // viele "Schwer"-Bewertungen in Folge
     expect(card.ease).toBeCloseTo(1.3, 2)
+  })
+})
+
+describe('sm2 nach langer Pause (Stufe 13)', () => {
+  const TODAY = localDate()
+  const ago = n => dayPlus(TODAY, -n)
+  it('lange Pause, sicher gewusst: mindestens 80 % der überstandenen Tage', () => {
+    // 15 Tage geplant, 100 Tage vergangen: 15×2.5=38 → 80
+    const r = sm2({ ease: 2.5, interval: 15, reps: 3, due: ago(85), lr: ago(100) }, 4)
+    expect(r.interval).toBe(80)
+    expect(r.due).toBe(addDays(80))
+    expect('lapsed' in r).toBe(false)
+  })
+  it('pünktlich wiederholt: wie bisher Intervall × Ease', () => {
+    expect(sm2({ ease: 2.5, interval: 15, reps: 3, due: TODAY, lr: ago(15) }, 4).interval).toBe(38)
+  })
+  it('ohne lr zählt due − interval; verteilte Fälligkeiten täuschen nicht, wenn lr da ist', () => {
+    expect(elapsedDays({ interval: 10, due: ago(40) })).toBe(50)
+    expect(elapsedDays({ interval: 10, due: dayPlus(TODAY, 3), lr: ago(60) })).toBe(60)
+    expect(elapsedDays({ interval: 10, due: dayPlus(TODAY, 30) })).toBe(0)
+    expect(elapsedDays(undefined)).toBe(0)
+    expect(elapsedDays({ note: 'x' })).toBe(0)
+    expect(sm2({ ease: 2.5, interval: 10, reps: 3, due: ago(90) }, 5).interval).toBe(80)
+  })
+  it('„Schwer“ und nie bestandene Karten bekommen nichts angerechnet', () => {
+    expect(sm2({ ease: 2.5, interval: 15, reps: 3, due: ago(85), lr: ago(100) }, 3).interval).toBe(38)
+    expect(sm2({ ease: 2.5, interval: 0, reps: 0, due: ago(90) }, 4).interval).toBe(1)
+    expect(sm2({ note: 'nur Notiz' }, 4).interval).toBe(1)
+  })
+  it('nach „Nochmal“ bringt das nächste Bestehen höchstens 7 Tage, danach normal weiter', () => {
+    const lapse = sm2({ ease: 2.5, interval: 200, reps: 8, due: TODAY, lr: ago(200) }, 1)
+    expect(lapse).toMatchObject({ interval: 30, lapsed: true })
+    const pass = sm2({ ...lapse, lr: TODAY }, 4)
+    expect(pass).toMatchObject({ interval: 7, due: addDays(7), lapsed: false })
+    const again = sm2({ ...pass, due: TODAY, lr: ago(7) }, 4)
+    expect(again.interval).toBe(Math.round(7 * pass.ease))
+  })
+  it('auch wenn zwischen Vergessen und Bestehen Wochen liegen', () => {
+    const lapse = { ...sm2({ ease: 2.5, interval: 45, reps: 5, due: TODAY }, 1), lr: ago(60) }
+    expect(sm2(lapse, 5).interval).toBe(7)
+  })
+  it('ältere App-Version auf einem zweiten Gerät: „T“ zählt auch neben lapsed: false', () => {
+    const r = sm2({ ease: 2.3, interval: 30, reps: 8, due: `${TODAY}T10:00`, lr: TODAY, lapsed: false }, 4)
+    expect(r).toMatchObject({ interval: 7, lapsed: false })
+  })
+  it('Rückfall von vor dem Update (nur untertägige Fälligkeit, kein Feld) zählt auch', () => {
+    const r = sm2({ ease: 2, interval: 30, reps: 4, due: `${ago(1)}T09:00`, lr: ago(1) }, 4)
+    expect(r).toMatchObject({ interval: 7, lapsed: false })
   })
 })
 

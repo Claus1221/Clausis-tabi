@@ -109,7 +109,7 @@ describe('JourneyOverview', () => {
     expect(h.match(/data-leg="done"/g)).toHaveLength(7)
     expect(h.match(/data-leg="ahead"/g)).toHaveLength(2)
     expect(h).toContain('Ziel: Ich kann von mir erzählen')
-    expect(h).toContain('10/12')
+    expect(h).toContain('10/13')
     expect(h).not.toContain('data-detour')
   })
   it('gestempelt: Kann-Satz als Aussage; ready: „Stempel abholen“', () => {

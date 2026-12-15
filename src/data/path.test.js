@@ -33,6 +33,8 @@ const SNAPSHOT_2026_12_14 = [
 // Seither ergänzt (nur anhängen, nie kürzen).
 const ADDED_SINCE = [
   'hx1', // Stufe 8: Kleine Zeichen & Striche (nach h3, vor c1)
+  // Stufe 12: Schilder und Szenen mit Yuki
+  'wb11', 'wb12', 'd10', 't-d10', 'd11', 't-d11', 'd12', 't-d12',
   // Stufe 11: Etappen-Checks am Ende jeder Etappe
   'check-e1', 'check-e2', 'check-e3', 'check-e4', 'check-e5', 'check-e6', 'check-e7', 'check-e8', 'check-e9', 'check-e10',
 ]

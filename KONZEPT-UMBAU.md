@@ -4,7 +4,7 @@
 
 ## Umsetzungsstand (15.12.2026)
 
-**Stufen 0–11 sind fertig und auf `main`. Als Nächstes: Stufe 12, danach 13.**
+**Alle Stufen (0–13) sind umgesetzt.**
 
 Achtung: Die Commits zählen anders als die Stufen. „Umbau Teil 10“ ist Stufe 11.
 
@@ -20,6 +20,8 @@ Achtung: Die Commits zählen anders als die Stufen. „Umbau Teil 10“ ist Stuf
 | 9 | 554e464 (Teil 8) |
 | 10 | 82baad0 (Teil 9) |
 | 11 | 9b35a1d (Teil 10) |
+| 12 | Teil 11 |
+| 13 | Teil 11 (gemeinsam mit Stufe 12) |
 
 Abweichungen vom Konzept (Details in ARCHITECTURE.md und DIDAKTIK.md):
 - Fuji ist ein Ausflug in Etappe 7 (so entschieden, siehe Offene Fragen).
@@ -28,9 +30,11 @@ Abweichungen vom Konzept (Details in ARCHITECTURE.md und DIDAKTIK.md):
 - Die Kartenspur bleibt die Standardansicht, die Übersicht liegt hinter „🗺 Übersicht“. `StageTrail` gibt es nicht.
 - Der Etappen-Check ist freiwillig und blockiert nie. Vor Stufe 11 geschaffte Etappen gelten als gestempelt.
 
-Für Stufe 12 wichtig:
+- Stufe 12: Szenen-Texte bleiben in Kana gespeichert, Kanji mit Furigana kommen bei der Anzeige dazu (`DIALOG_FURI`) – in allen Optionen, nicht nur in der richtigen. d12 steht vor c28, weil c28 schon der letzte volle Tag ist.
+- Stufe 13: Die überstandene Zeit zählt nur bei „Gut“ und „Leicht“, nicht bei „Schwer“.
+
+Für neue Inhalte wichtig:
 - Neue japanische Texte brauchen Studio-Aufnahmen: `npm run audio` mit `GOOGLE_TTS_API_KEY` in `.env.local` (nicht im Repo). Der Pre-Commit-Hook prüft das, nach einem frischen Klon einmal `git config core.hooksPath .githooks` ausführen. Azure gilt nur für Nepali.
-- d10 und d11 gehören in Etappe 8, d12 in Etappe 9.
 
 ## Leitidee
 

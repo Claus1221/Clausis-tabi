@@ -312,7 +312,8 @@ export default function SettingsScreen({ onClose }) {
           <div style={{ fontSize: 12, color: C.textMuted }}>Angemeldet als</div>
           <div style={{ fontSize: 14, color: C.sumi, overflowWrap: 'anywhere' }}>{user?.email || '–'}</div>
         </div>
-        <Btn onClick={logout} variant="ghost" style={{ padding: '10px 16px', fontSize: 14, flexShrink: 0 }}>Abmelden</Btn>
+        {/* Ohne Nutzer (lokaler Dev-Modus) gibt es nichts abzumelden. */}
+        {user && <Btn onClick={logout} variant="ghost" style={{ padding: '10px 16px', fontSize: 14, flexShrink: 0 }}>Abmelden</Btn>}
       </Card>
 
       <Card style={{ marginBottom: 12 }}>

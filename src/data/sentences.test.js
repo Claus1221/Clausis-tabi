@@ -37,6 +37,17 @@ const SHIPPED_IDS = [
   'empfehlung', 'kein-fleisch', 'allergie', 'in-der-naehe', 'auf-der-karte', 'fahrkarte-bitte', 'welches-gleis',
   'das-ist-teuer', 'karte-zahlen', 'nur-schauen', 'tuete-bitte', 'haben-sie-das', 'bitte-helfen',
   'krankenhaus-wo', 'polizei-rufen', 'mir-ist-schlecht', 'toilette-wo', 'etwas-japanisch', 'wie-auf-japanisch',
+  // Stufe 12: Szenen mit Yuki und Alltagssätze
+  'erstes-mal', 'hobby-bergsteigen', 'sehr-heiss', 'habe-zeit', 'treffen-um-neun', 'treffen-vor-bahnhof',
+  'freue-mich', 'yakisoba-bitte', 'zusammen-essen', 'besser-als-eis', 'wie-schoen', 'wie-viele-personen',
+  'zwei-personen', 'eine-person', 'moment-warten', 'hier-entlang', 'leider-voll', 'wie-lange-warten',
+  'theke-recht', 'zug-nach-shinjuku', 'faehrt-nicht-hin', 'wo-umsteigen', 'sperre-wo', 'karte-aufladen',
+  'in-shibuya-umsteigen', 'gleis-drei', 'aufwaermen-frage', 'nein-nicht-noetig', 'brauchen-tuete', 'punktekarte-frage',
+  'nein-habe-nicht', 'wie-bezahlen', 'mit-karte-bitte', 'bar-bitte', 'nur-bar', 'bon-bitte',
+  'zwei-davon', 'preis-680', 'preis-498', 'preis-1280', 'preis-3600', 'preis-12000',
+  'grosser-schein', 'wie-spaet', 'halb-vier', 'wann-auf', 'bis-wann', 'bis-21-uhr',
+  'naechster-zug', 'fruehstueck-ab-wann', 'darf-fotografieren', 'fotografieren-verboten', 'nicht-hineingehen', 'verstehe-nicht',
+  'apotheke-wo', 'hier-aufschreiben', 'krankenwagen-rufen', 'wo-tut-es-weh', 'hier-tut-es-weh', 'geldbeutel-weg',
 ]
 
 // Wie scripts/generate-audio.mjs (itemReading/addBuild): so wird ein Kapitel-Satzbau gesprochen.
@@ -48,9 +59,9 @@ const manifestPath = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '
 const audioMap = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')).map || {} : null
 
 describe('Kernsätze – IDs', () => {
-  it('etwa 100–130 Sätze', () => {
-    expect(SENTENCES.length).toBeGreaterThanOrEqual(100)
-    expect(SENTENCES.length).toBeLessThanOrEqual(130)
+  it('etwa 150–200 Sätze', () => {
+    expect(SENTENCES.length).toBeGreaterThanOrEqual(150)
+    expect(SENTENCES.length).toBeLessThanOrEqual(200)
   })
   it('IDs eindeutig und im Format [a-z0-9-]+', () => {
     const ids = SENTENCES.map(s => s.id)
@@ -75,7 +86,7 @@ describe('Kernsätze – Inhalt', () => {
       expect(s.kana && JP_SCRIPT.test(s.kana), s.id).toBe(true)
       expect(typeof s.de === 'string' && s.de.length > 0, s.id).toBe(true)
       expect(JP_SCRIPT.test(s.de), `${s.id}: Deutsch verriete die Antwort`).toBe(false)
-      expect(['dialog', 'chapter', 'phrase']).toContain(s.source?.type)
+      expect(['dialog', 'chapter', 'phrase', 'everyday']).toContain(s.source?.type)
     }
   })
   it('Lesung ist reine Kana-Schrift (ohne Kanji)', () => {

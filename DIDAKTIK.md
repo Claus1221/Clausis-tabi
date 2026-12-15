@@ -53,7 +53,7 @@ Tokyo-Etappen (e7) statt eines Ziels mitten im Pfad. Die alten Tabs
   Szenen und Talks zählen nicht zum Stand, weil sie auch im Üben-Tab
   (会話の道) abschließbar sind; sonst ließe sich der Pfad dort überspringen.
 - **Tagesregel statt Kapitel-Bremse** (`lib/today.js: nextAction`, seit Umbau
-  Stufe 3; Überarbeitung dieses Dokuments in Stufe 13): Der Heute-Kopf der Reise
+  Stufe 3): Der Heute-Kopf der Reise
   empfiehlt höchstens 1 neue Hauptstation (Kapitel/Szene) pro Tag, danach
   Wiederholen bzw. Festigen – immer mit „Trotzdem weiter“, nie als Sperre. Bei
   ≥ 15 Karten heute oder mehr als 2× Tagesumfang fällig steht Wiederholen vorn.
@@ -68,7 +68,15 @@ Tokyo-Etappen (e7) statt eines Ziels mitten im Pfad. Die alten Tabs
 ### SRS (Spaced Repetition, SM-2 angepasst)
 - SM-2 in `useProgress.js`; Bewertungen Nochmal/Schwer/Gut/Leicht → q 1/3/4/5.
 - **Entspannter Rückfall:** „Nochmal" wirft nur eine Kenntnisstufe zurück und
-  macht die Karte nach 4 h wieder fällig (Abend-Session) — kein Frust-Reset.
+  macht die Karte nach 4 h wieder fällig (Abend-Session) — kein Frust-Reset. Das nächste
+  Bestehen bringt sie dafür höchstens eine Woche weit: Wer etwas eben noch vergessen
+  hatte, soll es nicht erst in zwei Monaten wiedersehen.
+- **Pausen zählen mit:** Wer eine Karte nach langer Pause noch sicher weiß (Gut/Leicht),
+  hat mehr gezeigt, als ihr Intervall verlangte. Mindestens 80 % der überstandenen Tage
+  werden zum neuen Intervall – bei „Schwer“ nicht, die Erinnerung war knapp.
+- **Verblasste Sterne:** Kapitel-Sterne gehen nie verloren. Sind die Wörter aber um ein
+  ganzes Intervall (und mindestens eine Woche) überfällig, werden sie blass gezeichnet, und
+  der Satzbau fragt wieder mit Kacheln statt Tastatur. Nach dem Auffrischen leuchten sie.
 - **Sanfter Einstieg:** Neues wird gestaffelt eingeplant (~8 Items/Tag ab
   morgen, `scheduleNew`), damit „fällig" nie explodiert.
 - 5 Kenntnisstufen (Neu/Lernphase/Vertraut/Gefestigt/Gemeistert) an den
@@ -99,14 +107,16 @@ Tokyo-Etappen (e7) statt eines Ziels mitten im Pfad. Die alten Tabs
   Wiederholung eine ANDERE Übung aus dem Thema, damit die Regel geübt wird und
   nicht eine bestimmte Frage. Eine Quelle für alle Stapel und Zähler:
   `lib/learned.js: learnedItems`.
-- **Satzkarten als Kern** (Stufe 7, `data/sentences.js`): 116 Kernsätze – die
+- **Satzkarten als Kern** (Stufe 7, `data/sentences.js`): 176 Kernsätze – die
   Antworten der Szenen, ausgewählte Satzbau- und Gesprächs-Sätze der Kapitel und die
-  vollständigen Reise-Floskeln – werden mit dem Abschluss ihrer Station zu SRS-Karten
+  vollständigen Reise-Floskeln, dazu 49 Alltagssätze von Konbini, Restaurant, Bahnhof und
+  Notfall (Stufe 12) – werden mit dem Abschluss ihrer Station zu SRS-Karten
   `s:<id>`. Gelernt wird ein Satz in drei Formaten reihum (nach Zahl der
   Wiederholungen): **Hören** (Satz anhören → deutsche Bedeutung aus vier wählen; keine
-  Fast-Synonyme als Ablenker), **Bauen** (Deutsch → Satz aus Kacheln, mit 1–2 falschen
+  Fast-Synonyme als Ablenker; Preise gegen andere Preise), **Bauen** (Deutsch → Satz aus Kacheln, mit 1–2 falschen
   Kacheln) und **Sprechen** (Deutsch → per Mikrofon sagen, jederzeit „Stattdessen
-  bauen“; ohne Spracherkennung automatisch Bauen). So wandert ein Satz vom Verstehen
+  bauen“; ohne Spracherkennung automatisch Bauen). Sätze, die nur das
+  Gegenüber sagt (温めますか？), werden immer nur gehört. So wandert ein Satz vom Verstehen
   über das Zusammensetzen zum freien Abruf. Nach „Nochmal“ beginnt er wieder mit Hören;
   wo Bauen nichts abfragt (≤ 3 Kacheln ohne Ablenker, z. B. ホテル|まで|おねがいします),
   kommt stattdessen Sprechen bzw. Hören. Beim Sprechen zählt auch ein gleichbedeutender
@@ -125,7 +135,8 @@ Tokyo-Etappen (e7) statt eines Ziels mitten im Pfad. Die alten Tabs
   Sprech-Modus (Antwort per Mikrofon, Web Speech + optional KI-Bewertung).
 - **Hören zuerst:** NPC-Zeilen und neue Wörter werden automatisch vorgelesen.
 - **Tipp-Modus:** Satzbau wechselt von Kacheln zu freier Tastatur-Eingabe,
-  sobald die Vokabeln des Satzes „Gefestigt" sind (`shouldTypeSentence`).
+  sobald die Vokabeln des Satzes „Gefestigt" sind (`shouldTypeSentence`) – nach langer
+  Pause erst wieder, wenn sie aufgefrischt sind.
 - **Ablenker beim Satzbau** (`lib/buildTiles.js`): Jeder Satzbau – Kapitel, Üben,
   Kurz-Test, Satzkarten – bekommt 0–2 plausible, aber falsche Kacheln, wo ein sicher
   falscher Kandidat existiert (rund drei Viertel der Sätze; Bitten mit ください/おねがいします,
@@ -146,7 +157,7 @@ Situation, dann muss es einem Schritt für Schritt weggenommen werden.
 | Stufe | Was passiert | Wo im Code |
 |---|---|---|
 | H Hören | Szene einmal ganz hören (beide Seiten, Text verdeckt), danach EINE Verständnisfrage aus den vorhandenen Daten; bucht keinen Abschluss | `DialogPlay mode='listen'`, `listenQuestion` (`lib/dialog.js`) |
-| 0 Aufwärmen | die 3–5 Sätze, die gleich gebraucht werden: hören, Wörter antippen, einmal wiedererkennen | `SceneWarmup` (`screens/players.jsx`) |
+| 0 Aufwärmen | alle Sätze, die gleich gebraucht werden: hören, Wörter antippen; danach höchstens fünf davon einmal wiedererkennen | `SceneWarmup` (`screens/players.jsx`) |
 | 1 Kennenlernen | geskriptete Szene, Antwort antippen, Hilfen sichtbar; gemeistert erst ab 2/3 beim ersten Versuch richtig, sonst „Nochmal, diesmal mit Hilfe“ | `DialogPlay` (`scaffold: voll`), `sceneMastered` |
 | 2 Sprechen | dieselbe Szene, Antwort sprechen statt antippen | `settings.speakDialogs` |
 | 3 Ohne Vorlage | Optionen zunächst verdeckt; wer die Szene schon gemeistert hat, spielt sie automatisch eine Stufe schwerer (außer im Wiedereinstieg, s. §4) | `hideOptions`, `HARDER_SCAFFOLD`, `scaffoldOverride` |
@@ -264,7 +275,11 @@ Schritte, damit das Ende kein zweites Kapitel wird. Die Sterne ändert das nicht
 messen, wie lange das Wissen hält, nicht diese eine Runde.
 
 ### Verstehen statt Auswendiglernen
-- **Kanji-Herkunft** (`data/kanjiOrigin.js`, 178 Einträge): Piktogramm/
+- **Kanji mit Lesung in den Szenen** (Stufe 12): Wer reist, sieht 駅 und nicht えき. Szenen
+  und Alltagssätze zeigen deshalb Kanji mit Furigana, in der Frage und in allen Optionen
+  gleich, damit die Schrift die Antwort nicht verrät. Zwei Wortblöcke üben Schilder
+  (改札, 乗り換え, 営業中, 押す/引く). Freie KI-Gespräche bleiben in der Schreibung der KI.
+- **Kanji-Herkunft** (`data/kanjiOrigin.js`, 196 Einträge): Piktogramm/
   Ideogramm/Zusammensetzung mit Radikal-Zerlegung bei jeder Einführung.
 - **Antippbare Sätze überall** (Tokens `{t, r, de, b}`): Wort antippen →
   Lesung, Bedeutung, grammatische Rolle.
