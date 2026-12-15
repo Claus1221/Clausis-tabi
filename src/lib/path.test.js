@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isNodeDone, furthestDoneIndex, nextOpenIndex, stationStates, layoutMap, goalStars, etappeProgress, LAYOUT, PLAYABLE_STATES } from './path.js'
+import { isNodeDone, furthestDoneIndex, nextOpenIndex, stationStates, layoutMap, goalStars, etappeProgress, isWaivedNode, requiredTally, LAYOUT, PLAYABLE_STATES } from './path.js'
 
 // Kleine, künstliche Pfade: die Regeln sollen unabhängig vom echten Inhalt gelten.
 const W1 = { world: 'Eins', sub: 'a', theme: 'country' }
@@ -166,5 +166,35 @@ describe('etappeProgress', () => {
   })
   it('ohne starsOf: stars null', () => {
     expect(etappeProgress(P, prog()).map(e => e.stars)).toEqual([null, null])
+  })
+})
+
+// Stufe 8: Nachhol-Stationen (catchUp, z. B. hx1) – für Bestandsnutzer erlassen.
+describe('catchUp: erlassene Nachhol-Station', () => {
+  const P2 = [
+    { world: 'A' }, { type: 'kana', id: 'h1' }, { type: 'kana', id: 'hx1', catchUp: true }, { type: 'chapter', id: 'c1' },
+    { type: 'goal', id: 'fuji' }, { world: 'B' }, { type: 'chapter', id: 'c2' }, { type: 'chapter', id: 'c3' },
+  ]
+  const base = { completedLessons: ['h1'], completedChapters: ['c1', 'c2'] }
+  it('hinter dem Stand: open, Ziel bleibt erreicht, zählt nicht mit', () => {
+    const s = stationStates(P2, base)
+    expect(s[2]).toBe('open')
+    expect(s[4]).toBe('done')
+    expect(s[7]).toBe('current')
+    expect(isWaivedNode(P2, 2, base)).toBe(true)
+    expect(requiredTally(P2, base)).toEqual({ done: 3, total: 4 })
+    expect(etappeProgress(P2, base)[0]).toMatchObject({ done: 2, total: 2 })
+  })
+  it('nachgeholt: zählt ganz normal mit', () => {
+    const p = { ...base, completedLessons: ['h1', 'hx1'] }
+    expect(isWaivedNode(P2, 2, p)).toBe(false)
+    expect(requiredTally(P2, p)).toEqual({ done: 4, total: 5 })
+  })
+  it('für Neue eine normale Pflicht-Station (current, zählt, sperrt das Ziel)', () => {
+    const p = { completedLessons: ['h1'] }
+    const s = stationStates(P2, p)
+    expect(s[2]).toBe('current')
+    expect(s[4]).toBe('locked')
+    expect(requiredTally(P2, p)).toEqual({ done: 1, total: 5 })
   })
 })

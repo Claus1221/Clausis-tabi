@@ -1,4 +1,4 @@
-import { LESSONS } from '../data/kana.js'
+import { KANA_LESSON_BY_ID } from '../data/kana.js'
 import { WORD_BLOCKS } from '../data/words.js'
 import { GRAMMAR } from '../data/grammar.js'
 import { CHAPTER_BY_ID } from '../data/chapters.js'
@@ -29,7 +29,13 @@ export function isNodeDone(node, progress) {
 }
 
 export function pathNodeMeta(node) {
-  if (node.type === 'kana') { const l = LESSONS.find(x => x.id === node.id); return { face: l.kana[0], label: l.title, kind: l.script } }
+  // Kana-Lektion; die Sonder-Lektion hx1 (keine eigenen Grundzeichen) zeigt が.
+  if (node.type === 'kana') {
+    const l = KANA_LESSON_BY_ID[node.id]
+    if (!l) return { face: 'あ', label: 'Kana', kind: 'Hiragana' }
+    if (!l.kana.length) return { face: l.cards?.[0]?.face || 'が', label: l.sub || l.title, kind: 'Kleine Zeichen' }
+    return { face: l.kana[0], label: l.title, kind: l.script }
+  }
   if (node.type === 'word') { const b = WORD_BLOCKS.find(x => x.id === node.id); return { face: b.words[0].kanji, label: b.title, kind: 'Wörter' } }
   if (node.type === 'grammar') { const g = GRAMMAR.find(x => x.id === node.id); return { face: g.glyph, label: g.title, kind: 'Grammatik' } }
   if (node.type === 'chapter') { const c = CHAPTER_BY_ID[node.id]; return { face: '物', label: c ? c.title : 'Geschichte', kind: 'Kapitel' } }
@@ -80,6 +86,31 @@ export function nextOpenIndex(path, progress) {
   return path.length
 }
 
+// ─── Nachholbare Stationen (catchUp: true) ───────────────────────────────────
+// Eine Station, die nachträglich VOR den Stand vieler Lernender eingefügt wurde (z. B.
+// hx1 „Kleine Zeichen & Striche“). Für Neue ist sie eine ganz normale Pflicht-Station
+// (kann 'current' werden). Wer schon an ihr vorbei ist (Stand dahinter), dem wird sie
+// erlassen: Sie bleibt 'open' und spielbar, zählt aber weder gegen das Ziel noch gegen
+// Welt-Stempel und Stations-Zähler – sonst verlöre ein Bestandsnutzer Gipfel und
+// Stempel, die er schon hatte. Ist sie erledigt, zählt sie ganz normal mit.
+export function isWaivedNode(path, i, progress, frontier = furthestDoneIndex(path, progress)) {
+  const n = path[i]
+  return !!n?.catchUp && isRequired(n) && i < frontier && !isNodeDone(n, progress)
+}
+
+// Pflicht-Stationen gezählt (ohne erlassene, siehe isWaivedNode), optional nur die vor
+// Index `end`. → { done, total }
+export function requiredTally(path, progress, { end = path.length } = {}) {
+  const frontier = furthestDoneIndex(path, progress)
+  let done = 0, total = 0
+  for (let i = 0; i < Math.min(end, path.length); i++) {
+    if (!isRequired(path[i]) || isWaivedNode(path, i, progress, frontier)) continue
+    total++
+    if (isNodeDone(path[i], progress)) done++
+  }
+  return { done, total }
+}
+
 // Zustand je Pfad-Eintrag (gleich lang wie path; Überschriften → null):
 //  'done'    erledigt – immer, egal wo die Station steht (wiederholbar)
 //  'current' die eine empfohlene nächste Station (nextOpenIndex)
@@ -89,15 +120,15 @@ export function nextOpenIndex(path, progress) {
 //  'waived'  Etappen-Check ('check'), an dem der Lernende schon vorbei ist: gilt als
 //            erlassen, wird nur angeboten („Stempel abholen") und nie gespeichert.
 //  'locked'  noch nicht dran
-// Das Ziel ('goal') ist 'done', sobald alle Pflicht-Stationen VOR ihm erledigt sind, sonst
-// 'locked' – unabhängig davon, was nach ihm kommt.
+// Das Ziel ('goal') ist 'done', sobald alle Pflicht-Stationen VOR ihm erledigt (oder
+// erlassen, siehe isWaivedNode) sind, sonst 'locked' – unabhängig davon, was nach ihm kommt.
 export function stationStates(path, progress) {
   const frontier = furthestDoneIndex(path, progress)
   const current = nextOpenIndex(path, progress)
   return path.map((n, i) => {
     if (!isStation(n)) return null
     if (n.type === 'goal') {
-      return path.slice(0, i).every(m => !isRequired(m) || isNodeDone(m, progress)) ? 'done' : 'locked'
+      return path.slice(0, i).every((m, j) => !isRequired(m) || isNodeDone(m, progress) || isWaivedNode(path, j, progress, frontier)) ? 'done' : 'locked'
     }
     if (isNodeDone(n, progress)) return 'done'
     if (n.optional) return 'open'
@@ -180,6 +211,7 @@ export function goalStars(path, starsOf) {
 // done, total (Pflicht-Stationen), stars (Schnitt der Kapitel-Sterne > 0, eine
 // Nachkommastelle, oder null) }. Optionale Stationen und das Ziel zählen nicht mit.
 export function etappeProgress(path, progress, starsOf = () => 0) {
+  const frontier = furthestDoneIndex(path, progress)
   const out = []
   let cur = null, starVals = []
   const close = () => {
@@ -194,7 +226,7 @@ export function etappeProgress(path, progress, starsOf = () => 0) {
       starVals = []
       return
     }
-    if (!cur || !isRequired(n)) return
+    if (!cur || !isRequired(n) || isWaivedNode(path, i, progress, frontier)) return
     cur.total++
     if (isNodeDone(n, progress)) cur.done++
     if (n.type === 'chapter') { const s = starsOf(n.id); if (s > 0) starVals.push(s) }

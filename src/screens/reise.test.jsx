@@ -90,9 +90,10 @@ describe('ReiseScreen', () => {
     expect(html).toContain('OPTIONAL')
     expect(html).toContain('談')
   })
-  it('Stationen-Zähler: optionale Talk-Knoten zählen nicht mit', () => {
+  it('Stationen-Zähler: optionale Talk-Knoten zählen nicht mit, erlassene Nachhol-Stationen erst erledigt', () => {
+    // requiredTally zählt nur Pflicht-Stationen (lib/path.js, Tests in lib/path.test.js).
     const src = readFileSync(new URL('./reise.jsx', import.meta.url), 'utf-8')
-    expect(src).toContain('PATH.filter(isRequiredStation)')
+    expect(src).toContain('requiredTally(PATH, progress)')
   })
 })
 

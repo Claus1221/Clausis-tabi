@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo, useCallback, useContext } from 'r
 import { C, JP } from '../theme.js'
 import { ProgressCtx } from '../state/ProgressContext.js'
 import { isDue } from '../useProgress.js'
-import { LESSONS } from '../data/kana.js'
+import { KANA_LESSON_BY_ID } from '../data/kana.js'
 import { WORD_BLOCKS } from '../data/words.js'
 import { GRAMMAR } from '../data/grammar.js'
 import { STORY_TOKENS, CHAPTER_BY_ID } from '../data/chapters.js'
@@ -22,7 +22,7 @@ import { talkForScene, talkGate } from '../lib/talk.js'
 import { grammarKey, grammarKeys } from '../lib/grammarSrs.js'
 import { renderFuri, furiPlain } from '../lib/furigana.jsx'
 import { sceneTorii, buildBackdrop, roadPath, STATE_PALETTE } from '../lib/scene.jsx'
-import { isNodeDone, isRequiredStation, pathNodeMeta, stationStates, mapStates, layoutMap, goalStars, PLAYABLE_STATES, LAYOUT } from '../lib/path.js'
+import { isNodeDone, requiredTally, pathNodeMeta, stationStates, mapStates, layoutMap, goalStars, PLAYABLE_STATES, LAYOUT } from '../lib/path.js'
 import { Emoji, Btn, Stars } from '../components/ui.jsx'
 import { DrawCanvas } from '../components/kana.jsx'
 import { KanjiOrigin, StoryLine } from '../components/japanese.jsx'
@@ -593,9 +593,9 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
     try { currentRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) } catch (e) { /* egal */ }
   }
 
-  // Nur Pflicht-Stationen zählen (optionale Talk-Knoten nicht – sie blockieren nichts).
-  const contentNodes = PATH.filter(isRequiredStation)
-  const doneCount = contentNodes.filter(n => isNodeDone(n, progress)).length
+  // Nur Pflicht-Stationen zählen (optionale Talk-Knoten nicht – sie blockieren nichts;
+  // erlassene Nachhol-Stationen wie hx1 erst, wenn sie erledigt sind: requiredTally).
+  const { done: doneCount, total: requiredTotal } = requiredTally(PATH, progress)
 
   // Ablauf-Schritte, die es für diesen Lernstand gibt, und der nächste offene.
   // Die Karten gelten als erledigt, sobald das offene Deck des Ablaufs leer ist
@@ -639,11 +639,13 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
   if (active) {
     const close = () => setActive(null)
     if (active.type === 'kana') {
-      const lesson = LESSONS.find(l => l.id === active.id)
+      const lesson = KANA_LESSON_BY_ID[active.id]
+      // hx1 bringt keine neuen Zeichen: XP nach den gelesenen Wörtern, keine Kana-Statistik.
+      const xp = (lesson.kana.length || lesson.words?.length || 0) * XP_PER_KANA
       return (
         <LessonPlayer lesson={lesson} onClose={close}
           onComplete={() => {
-            if (!(progress.completedLessons || []).includes(active.id)) completeLesson(active.id, lesson.kana.length * XP_PER_KANA, { kana: lesson.kana.length })
+            if (!(progress.completedLessons || []).includes(active.id)) completeLesson(active.id, xp, { kana: lesson.kana.length })
             close()
           }} />
       )
@@ -792,7 +794,7 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
       )}
       {/* Aktive Tage dieser Woche stehen nur in Mein Japanisch → Statistik (Stufe 4:
           Level und Streak-Ersatz je nur an einer Stelle). */}
-      <TodayInfo doneCount={doneCount} total={contentNodes.length} onStory={() => setShowStory(true)} />
+      <TodayInfo doneCount={doneCount} total={requiredTotal} onStory={() => setShowStory(true)} />
 
       {/* Karte */}
       <div ref={mapRef} style={{ position: 'relative', width: '100%', height: trackH, overflow: 'hidden' }}>

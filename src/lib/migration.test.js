@@ -28,8 +28,9 @@ const FIELDS = {
 // Ein möglicher künftiger Pfad: g11 rückt weit nach vorn (wie in der Etappen-Ordnung),
 // und eine neue Station wird vor c1 eingefügt. So lässt sich die Zustandsregel schon
 // jetzt gegen eine Umordnung prüfen.
+// (hx1 steht seit Stufe 8 wirklich vor c1 – hier wird es dafür einmal herausgenommen.)
 function reordered() {
-  const p = PATH.filter(n => n.id !== 'g11')
+  const p = PATH.filter(n => n.id !== 'g11' && n.id !== 'hx1')
   const at7 = p.findIndex(n => n.id === 'g7')
   p.splice(at7 + 1, 0, { type: 'grammar', id: 'g11' })
   const atC1 = p.findIndex(n => n.id === 'c1')
@@ -111,10 +112,10 @@ describe('konkrete Erwartungen', () => {
   // Optionale Stationen (Talk-Knoten, seit Stufe 6) sind immer 'open', solange sie nicht
   // erledigt sind – „nichts offen“ meint die Pflicht-Stationen.
   const openRequired = s => PATH.filter((n, i) => s[i] === 'open' && !n.optional).map(n => n.id)
-  it('Stand c20: c21 ist die nächste Station, keine Pflicht-Station offen davor', () => {
+  it('Stand c20: c21 ist die nächste Station, offen davor nur die neue Nachhol-Station hx1', () => {
     const s = stationStates(PATH, c20)
     expect(s[idx('c21')]).toBe('current')
-    expect(openRequired(s)).toEqual([])
+    expect(openRequired(s)).toEqual(['hx1'])
   })
   it('Altbestand: weiter nach c15 (d8), die Lücken bleiben nachholbar', () => {
     const s = stationStates(PATH, legacy)
@@ -194,5 +195,57 @@ describe('Talk-Knoten (Stufe 6) und bestehender Fortschritt', () => {
     const s = stationStates(PATH, prog)
     expect(s[PATH.findIndex(n => n.id === 't-d2')]).toBe('done')
     expect(s[PATH.findIndex(n => n.id === 'c21')]).toBe('current')
+  })
+})
+
+// Stufe 8: hx1 („Kleine Zeichen & Striche“) neu nach h3 vor c1. Für Bestandsnutzer
+// nachholbar ('open'), current springt nicht zurück, Ziel und Stempel bleiben (catchUp).
+describe('hx1 (Stufe 8) und bestehender Fortschritt', () => {
+  const idx = id => PATH.findIndex(n => n.id === id)
+  const withoutHx = PATH.filter(n => n.id !== 'hx1')
+  it('hx1 steht direkt nach h3 und vor c1', () => {
+    expect(idx('hx1')).toBe(idx('h3') + 1)
+    expect(idx('hx1')).toBeLessThan(idx('c1'))
+  })
+  for (const [name, prog] of Object.entries(PROFILES)) {
+    it(`„${name}“: dieselbe nächste Station wie ohne hx1 (außer hx1 ist selbst dran)`, () => {
+      const cur = nextOpenIndex(PATH, prog)
+      const curOld = nextOpenIndex(withoutHx, prog)
+      const id = cur < PATH.length ? PATH[cur].id : null
+      const idOld = curOld < withoutHx.length ? withoutHx[curOld].id : null
+      if (id !== 'hx1') expect(id).toBe(idOld)
+    })
+    it(`„${name}“: keine alte Station ändert ihren Zustand, Ziel bleibt`, () => {
+      const sNew = stationStates(PATH, prog)
+      const sOld = stationStates(withoutHx, prog)
+      const byId = (path, s) => Object.fromEntries(path.map((n, i) => [n.type ? `${n.type}:${n.id}` : `w${i}`, s[i]]))
+      const a = byId(PATH, sNew), b = byId(withoutHx, sOld)
+      for (const n of withoutHx.filter(n => n.type)) expect(a[`${n.type}:${n.id}`], n.id).toBe(b[`${n.type}:${n.id}`])
+    })
+  }
+  it('Anfänger (h1, h2): hx1 gesperrt, kommt nach h3 als current', () => {
+    expect(stationStates(PATH, beginner)[idx('hx1')]).toBe('locked')
+    const afterH3 = { ...beginner, completedLessons: ['h1', 'h2', 'h3'] }
+    expect(stationStates(PATH, afterH3)[idx('hx1')]).toBe('current')
+  })
+  it('Stand genau h3 (c1 noch nicht gespielt): hx1 wird current, c1 wartet – gewollt', () => {
+    // Bewusste Ausnahme von „keine alte Station ändert ihren Zustand“: c1 bringt schon
+    // でんしゃ und きっぷ, also kommen die kleinen Zeichen davor. Niemand verliert etwas –
+    // c1 war noch nicht begonnen, und mit hx1 erledigt ist c1 wieder current.
+    const afterH3 = { ...beginner, completedLessons: ['h1', 'h2', 'h3'] }
+    const s = stationStates(PATH, afterH3)
+    expect(s[idx('hx1')]).toBe('current')
+    expect(s[idx('c1')]).toBe('locked')
+    expect(stationStates(PATH, { ...afterH3, completedLessons: ['h1', 'h2', 'h3', 'hx1'] })[idx('c1')]).toBe('current')
+  })
+  it('c20 und Altbestand: hx1 ist open (nachholbar), nie gesperrt', () => {
+    expect(stationStates(PATH, c20)[idx('hx1')]).toBe('open')
+    expect(stationStates(PATH, legacy)[idx('hx1')]).toBe('open')
+  })
+  it('nachgeholt: hx1 done, current unverändert', () => {
+    const p = { ...c20, completedLessons: [...c20.completedLessons, 'hx1'] }
+    const s = stationStates(PATH, p)
+    expect(s[idx('hx1')]).toBe('done')
+    expect(s[idx('c21')]).toBe('current')
   })
 })

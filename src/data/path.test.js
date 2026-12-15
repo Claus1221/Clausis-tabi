@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { PATH } from './path.js'
-import { LESSONS } from './kana.js'
+import { KANA_LESSONS } from './kana.js'
 import { WORD_BLOCKS } from './words.js'
 import { GRAMMAR } from './grammar.js'
 import { CHAPTERS } from './chapters.js'
@@ -28,12 +28,17 @@ const SNAPSHOT_2026_12_14 = [
   'g26', 'g27', 'g28', 'g30', 'g31', 'd9', 'c16',
 ]
 
+// Seither ergänzt (nur anhängen, nie kürzen).
+const ADDED_SINCE = [
+  'hx1', // Stufe 8: Kleine Zeichen & Striche (nach h3, vor c1)
+]
+
 const stations = PATH.filter(n => n.type)
 const indexOf = id => PATH.findIndex(n => n.type && n.id === id)
 
 // Inhalte, die eine Station starten kann, je Typ.
 const SOURCES = {
-  kana: LESSONS.map(l => l.id),
+  kana: KANA_LESSONS.map(l => l.id),   // mit hx1 (Sonder-Lektion ohne Grundzeichen)
   word: WORD_BLOCKS.map(b => b.id),
   grammar: GRAMMAR.map(g => g.id),
   chapter: CHAPTERS.map(c => c.id),
@@ -47,6 +52,15 @@ describe('PATH: Integrität', () => {
     const ids = new Set(stations.map(n => n.id))
     expect(SNAPSHOT_2026_12_14).toHaveLength(101)
     expect(SNAPSHOT_2026_12_14.filter(id => !ids.has(id))).toEqual([])
+    expect(ADDED_SINCE.filter(id => !ids.has(id))).toEqual([])
+  })
+
+  it('hx1: Kana-Station nach h3 vor c1, nachholbar (catchUp), mit eigenem Gesicht', () => {
+    const i = indexOf('hx1')
+    expect(PATH[i]).toEqual({ type: 'kana', id: 'hx1', catchUp: true })
+    expect(PATH[i - 1].id).toBe('h3')
+    expect(PATH[i + 1].id).toBe('c1')
+    expect(pathNodeMeta(PATH[i])).toEqual({ face: 'が', label: 'Kleine Zeichen & Striche', kind: 'Kleine Zeichen' })
   })
 
   it('beginnt mit einer Welt-Überschrift', () => {

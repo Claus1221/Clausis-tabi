@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { comebackState, worldsOf } from './comeback.js'
 import { comebackDeck, comebackOpenDeck, kanaReviewedToday, MAX_KANA, backlogKeys, strongWorldDueKeys, recentWorldWordKeys, worldWordKeys, cardClass, reviewSummary, effectiveDailyLimit, sessionLimit, rankDueCards } from './reviewPlan.js'
-import { learnedItems } from './learned.js'
+import { learnedItems, retiredKanaSet } from './learned.js'
 import { spreadBacklogPatch, staggerPatch, dayPlus, BACKLOG_MAX_DAYS, BACKLOG_PER_DAY, backlogPerDay, backlogSpreadDays } from '../useProgress.js'
 import { KANA_DATA, LESSONS } from '../data/kana.js'
 import { completedKanaList } from './kanaStats.js'
@@ -35,7 +35,10 @@ describe('Wiedereinstieg nach 8 Wochen mit ~230 Karten', () => {
   const total = learnedItems(p).length
   it('Ausgangslage: alles fällig, Stufe lang', () => {
     expect(total).toBeGreaterThanOrEqual(220)
-    expect(rankDueCards(p, { now: NOW })).toHaveLength(total)
+    // Stillgelegte Kana (Stufe 8, lib/learned.js: isRetiredKana) sind nie fällig.
+    const retired = retiredKanaSet(p).size
+    expect(retired).toBeGreaterThan(0)
+    expect(rankDueCards(p, { now: NOW })).toHaveLength(total - retired)
     expect(comebackState(p, TODAY)).toMatchObject({ stage: 'lang', gap: 56, cards: 20, week: true })
   })
 
@@ -59,7 +62,7 @@ describe('Wiedereinstieg nach 8 Wochen mit ~230 Karten', () => {
   const backlog = backlogKeys(after, { now: NOW })
   const patch = spreadBacklogPatch(after.srs, backlog, TODAY)
   it('Rest verteilt: jede übrige fällige Karte bekommt einen Tag in den nächsten 14 Tagen', () => {
-    expect(backlog.length).toBe(total - deck.length)
+    expect(backlog.length).toBe(total - retiredKanaSet(after).size - deck.length)
     expect(Object.keys(patch).sort()).toEqual([...backlog].sort())
     const perDay = {}
     for (const { due } of Object.values(patch)) {

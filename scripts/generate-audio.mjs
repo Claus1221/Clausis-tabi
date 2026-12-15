@@ -19,7 +19,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync, unlink
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
-import { KANA_DATA } from '../src/data/kana.js'
+import { KANA_DATA, KANA_LESSONS } from '../src/data/kana.js'
 import { WORD_BLOCKS, WORD_BY_KANJI } from '../src/data/words.js'
 import { PHRASES } from '../src/data/phrases.js'
 import { DIALOGS } from '../src/data/dialogs.js'
@@ -68,6 +68,10 @@ function collectTexts() {
   }
 
   Object.keys(KANA_DATA).forEach(addWord)                        // einzelne Kana
+  for (const l of KANA_LESSONS) {                                // Wortquiz der Kana-Lektionen
+    (l.words || []).forEach(w => addWord(w.kana))
+    for (const c of l.cards || []) (c.examples || []).forEach(ex => addWord(ex.kana))   // hx1-Erklärkarten
+  }
   for (const b of WORD_BLOCKS) for (const w of b.words) {        // Wörter + Beispielsätze
     addWord(w.kana)
     if (w.ex?.tokens) add(tokensJoin(w.ex.tokens))

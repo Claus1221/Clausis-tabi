@@ -1,5 +1,6 @@
 import { completedKanaList } from './kanaStats.js'
 import { srsStageIndex } from './srs.js'
+import { retiredKanaSet } from './learned.js'
 
 // ─── Schwache Kana: sollen die Schrift-Werkzeuge im Üben-Tab aufgeklappt sein? ─
 // Reine Funktion (kein React). Gelesen werden nur completedLessons und srs.
@@ -25,7 +26,11 @@ export function weakKanaInfo(progress) {
   const p = progress || {}
   const learned = completedKanaList(p.completedLessons || [])
   const srs = p.srs || {}
+  // Stillgelegte Kana (lib/learned.js: isRetiredKana) liest man sicher in Wörtern –
+  // sie gelten nie als wackelig, auch wenn ihre eigene Karte noch jung ist.
+  const retired = retiredKanaSet(p)
   const weak = learned.filter(k => {
+    if (retired.has(k)) return false
     const e = srs[k]
     return !e || e.due == null || srsStageIndex(e) < 2
   }).length

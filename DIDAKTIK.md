@@ -52,6 +52,22 @@ danach Vokabeln/Grammatik/Kapitel/Dialoge eng verzahnt. Die alten Tabs
   Intervallgrenzen [1, 7, 30, 120] Tagen.
 - **Anti-Hochpump-Prinzip:** Nur *wirklich fällige* Karten verändern den Plan;
   freies Üben (Fleiß-Übung) gibt XP, verschiebt aber keine Intervalle.
+- **Kana treten zurück** (Stufe 8): Zeichen lernt man über Wörter. Jede Kana-Lektion
+  hat 4–6 echte Wörter (`data/kana.js: words`), die nur schon bekannte Zeichen nutzen
+  (Datentest; kleine Katakana wie ュ erst, wenn ihr Grundzeichen ユ bekannt ist); das
+  Lektionsquiz fragt diese Wörter ab statt Zeichen → Romaji, ohne sinnverwandte oder
+  bildgleiche Ablenker (`near`, Emoji). Ausnahme k1 (アイウエオ): aus Vokalen allein gibt
+  es kein gebräuchliches Wort, dort bleibt das Zeichen-Quiz. Die
+  Sonder-Lektion hx1 (゛ ゜ Yōon っ ー, ohne neue Einzel-Kana-Karten) liegt nach h3 vor
+  c1, weil c1 schon でんしゃ und きっぷ bringt; Beispiele mit noch unbekannten
+  Grundzeichen sind „zum Hören“. Eine Kana-Karte wird **stillgelegt** (verschwindet aus
+  Deck und Fällig-Zählern, `lib/learned.js: isRetiredKana`), sobald sie „Gefestigt“
+  (Stufe ≥ 3) ist oder das Zeichen in ≥ 3 Wort-/Kapitelkarten ab „Vertraut“ vorkommt
+  (゛/゜ zählen zum Grundzeichen). Verwechslungspaare (シ/ツ, ソ/ン, ぬ/め, る/ろ,
+  わ/れ/ね) bleiben immer, ebenso ein Kana, dessen eigene Karte gerade mit „Nochmal“
+  zurückgefallen ist (offene Auffrischung). Reiner Lese-Filter: nichts wird gelöscht, fällt ein Wort
+  zurück, ist das Kana wieder da; die Schrift-Werkzeuge üben weiter alle Kana.
+  Gemessen (erfahrenes Profil, 90 Tage Wiederholung): Kana-Anteil 17 % → 4 %.
 - SRS-Items: Kana (Zeichen), Wörter (Schlüssel = Kanji), Kapitel-Vokabeln,
   Wendungen aus freien Gesprächen (`extraPhrases`) sowie **je eine Karte pro
   gelerntem Grammatik-Thema** (`lib/grammarSrs.js`). Grammatik war bis dahin ein
@@ -261,7 +277,8 @@ gesprochen ist gesprochen, sonst lohnt sich das Wagnis nicht.
 | Wiederholung (Satzkarte) | Hören → Bedeutung wählen · Deutsch → Satz bauen (mit Ablenkern) · Deutsch → sprechen (Fallback Bauen) |
 | Üben-Tab | **Wiederholen** (die eine Wiederholung, s. u.) · **Situationen** (Szene spielen, Frei sprechen, Grammatik sprechen) · **Werkzeuge**, eingeklappt: Satzbau, Schrift auffrischen (Erkennen Zeichen→Lesung, Hören Audio→Zeichen, Tippen Romaji), freies Training (Gemischt üben, Fleiß-Übung) |
 | Kapitel (Reise) | story, intro, pic, pic_choice, audio, sign, dialog, gap, tf, build, trace |
-| Kana-Lektion | Merkhilfe → Strichfolge-Animation → Nachzeichnen → Quiz |
+| Kana-Lektion | je Zeichen: groß, Lesung, 🔊, Merkhilfe (Strichfolge + Nachzeichnen nur freiwillig unter „✍️ Zeichen genauer ansehen“) → Wortquiz: Wort hören → Wort wählen / Wort lesen → Bedeutung (Bild + Deutsch) |
+| hx1 „Kleine Zeichen & Striche“ | Erklärkarten ゛ ゜ ゃ/ゅ/ょ っ ー mit Beispielwörtern (lesbar bzw. „👂 zum Hören“) → Wortquiz |
 | Wort-Block | Intro → 5× Wort-Detail → Kanji→Bedeutung-Quiz |
 | Grammatik | Erklärung + Beispiele → Lücken-Übungen |
 

@@ -7,7 +7,8 @@
 // Überschrift: { world, sub, theme } – theme = Kulisse der Welt (lib/scene.jsx:
 // SCENE_THEME_NAMES: country | mountain | city | garden). Station: { type, id } mit
 // type 'kana' | 'word' | 'grammar' | 'chapter' | 'dialog' | 'talk' | 'goal' (optional:
-// true = blockiert nie). 'talk' = freies KI-Gespräch direkt nach seiner Szene (ID wie in
+// true = blockiert nie; catchUp: true = nachträglich eingefügt – für alle, die schon
+// dahinter sind, erlassen: spielbar, zählt aber nicht gegen Ziel/Stempel, lib/path.js). 'talk' = freies KI-Gespräch direkt nach seiner Szene (ID wie in
 // data/talks.js, 't-<Szenen-ID>'), immer optional: Es braucht einen eigenen API-Key und
 // zählt weder zum Stand noch als Hauptstation (lib/path.js, lib/today.js). IDs NIE
 // umbenennen oder löschen – der Lernstand hängt an ihnen
@@ -18,6 +19,9 @@ export const PATH = [
   { type: 'kana', id: 'h1' },
   { type: 'kana', id: 'h2' },
   { type: 'kana', id: 'h3' },
+  // Kleine Zeichen & Striche (゛ ゜ ゃ っ ー) – vor c1, das schon でんしゃ und きっぷ bringt.
+  // Für Bestandsnutzer liegt hx1 vor dem Stand: 'open' (nachholbar), sperrt nichts.
+  { type: 'kana', id: 'hx1', catchUp: true },
   { type: 'chapter', id: 'c1' },
   { world: 'ひらがな・二', sub: 'Mehr Silben', theme: 'country' },
   { type: 'kana', id: 'h4' },

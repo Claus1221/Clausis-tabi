@@ -11,6 +11,7 @@ import { speak, stopSpeaking, copyText } from '../lib/speech.js'
 import { SPEECH_INPUT_SUPPORTED, startListening, stopListening, matchSpoken } from '../lib/listen.js'
 import { hasApiKey, judgeAnswer } from '../lib/claude.js'
 import { shuffled, feedbackColor } from '../lib/srs.js'
+import { lessonWordQuiz, readableAt } from '../lib/kanaQuiz.js'
 import { HAS_JP } from '../lib/furigana.jsx'
 import { Card, Btn, Emoji } from '../components/ui.jsx'
 import { UebenHead } from '../components/ueben.jsx'
@@ -90,40 +91,227 @@ function QuizStep({ kana, onFinish }) {
   )
 }
 
+// Ein Wort des Lektionsquiz als Antwortknopf: beim Hören das Wort (Kana), beim Lesen
+// die Bedeutung (Bild + Deutsch).
+function WordOption({ kind, word }) {
+  if (kind === 'hear') return <span style={{ fontFamily: JP, fontSize: 22 }}>{word.kana}</span>
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+      {word.emoji && <span style={{ fontSize: 22 }}>{word.emoji}</span>}
+      <span style={{ fontSize: 14 }}>{word.de}</span>
+    </span>
+  )
+}
+
+// Lektionsquiz über die Wörter der Lektion (lib/kanaQuiz.js: lessonWordQuiz): abwechselnd
+// „Wort hören → Wort wählen“ und „Wort lesen → Bedeutung wählen“.
+export function WordQuizStep({ lesson, onFinish }) {
+  const [quiz] = useState(() => lessonWordQuiz(lesson))
+  const [qi, setQi] = useState(0)
+  const [answer, setAnswer] = useState(null)
+  const cur = quiz[qi]
+  // Beim Hören das Wort gleich einmal abspielen (und bei jeder neuen Frage).
+  useEffect(() => { if (cur?.kind === 'hear') speak(cur.word.kana) }, [qi]) // eslint-disable-line
+  if (!cur) return null
+  const isLastQ = qi === quiz.length - 1
+  const revealed = answer !== null
+  const right = answer === cur.word.kana
+
+  const next = () => {
+    if (isLastQ) { onFinish(); return }
+    setQi(qi + 1)
+    setAnswer(null)
+  }
+
+  return (
+    <div style={{ textAlign: 'center' }}>
+      <p style={{ color: C.textMuted, fontSize: 13, marginBottom: 8 }}>
+        Wörter lesen · {qi + 1} / {quiz.length}
+      </p>
+      {cur.kind === 'hear' ? (<>
+        <button onClick={() => speak(cur.word.kana)} aria-label="Wort anhören" style={{
+          width: 96, height: 96, borderRadius: '50%', border: `2px solid ${C.indigo}40`,
+          background: `${C.indigo}12`, fontSize: 40, cursor: 'pointer', marginBottom: 16,
+        }}>🔊</button>
+        <p style={{ marginBottom: 16, fontWeight: 500 }}>Welches Wort hörst du?</p>
+      </>) : (<>
+        <div style={{ fontSize: 56, fontFamily: JP, marginBottom: 16, color: C.sumi }}>{cur.word.kana}</div>
+        <p style={{ marginBottom: 16, fontWeight: 500 }}>Was bedeutet das Wort?</p>
+      </>)}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        {cur.options.map(o => {
+          const isCorrect = o.kana === cur.word.kana
+          const isChosen = o.kana === answer
+          const fb = feedbackColor(!revealed ? 'neutral' : isCorrect ? 'correct' : isChosen ? 'wrong' : 'neutral')
+          return (
+            <button key={o.kana} onClick={() => !revealed && setAnswer(o.kana)} disabled={revealed}
+              style={{
+                padding: '14px 8px', borderRadius: 8, border: `2px solid ${fb.border}`,
+                background: fb.bg, fontWeight: 600, color: C.sumi, minHeight: 56,
+                cursor: revealed ? 'default' : 'pointer',
+              }}><WordOption kind={cur.kind} word={o} /></button>
+          )
+        })}
+      </div>
+      {revealed && (
+        <>
+          <p style={{ marginTop: 12, color: right ? C.matcha : C.shu, fontWeight: 600 }}>
+            {right ? '✓ Richtig!' : '✗ Richtig wäre:'}
+          </p>
+          <button onClick={() => speak(cur.word.kana)} style={{
+            marginTop: 6, background: `${C.indigo}10`, border: `1px solid ${C.indigo}30`, borderRadius: 10,
+            padding: '6px 14px', cursor: 'pointer', color: C.sumi,
+          }}>
+            <span style={{ fontFamily: JP, fontSize: 20 }}>{cur.word.kana}</span>
+            <span style={{ fontSize: 13, color: C.textMuted }}> · {cur.word.emoji ? `${cur.word.emoji} ` : ''}{cur.word.de} 🔊</span>
+          </button>
+          <Btn onClick={next} style={{ marginTop: 12, width: '100%' }}>
+            {isLastQ ? 'Quiz abschließen →' : 'Nächstes Wort →'}
+          </Btn>
+        </>
+      )}
+    </div>
+  )
+}
+
+// Ein Zeichen kennenlernen: groß, Lesung, 🔊 und kurz die Merkhilfe. Strichfolge und
+// Nachzeichnen sind eine freiwillige Hilfe („✍️ Zeichen genauer ansehen“) – Kana lernt
+// man vor allem über das Lesen in Wörtern (Quiz am Ende).
+export function KanaIntroStep({ char }) {
+  const [more, setMore] = useState(false)
+  const data = KANA_DATA[char]
+  return (
+    <div style={{ textAlign: 'center' }}>
+      <div style={{ fontSize: 88, fontFamily: JP,
+        color: C.sumi, lineHeight: 1, marginBottom: 12 }}>{char}</div>
+      <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginBottom: 16 }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 2 }}>Lesung</div>
+          <div style={{ fontSize: 24, fontWeight: 700, color: C.indigo }}>{data?.romaji}</div>
+        </div>
+        {/* Keine „wie … im Deutschen“-Zeile: chi, shi, tsu, z … läse man deutsch falsch –
+            die Aussprache kommt über 🔊. */}
+      </div>
+      <button onClick={() => speak(char)} style={{
+        background: `${C.indigo}15`, border: `1px solid ${C.indigo}40`,
+        borderRadius: 20, padding: '6px 16px', fontSize: 13, cursor: 'pointer',
+        color: C.indigo, marginBottom: 16,
+      }}>🔊 Aussprechen</button>
+      {data?.tip && (
+        <div style={{ background: `${C.shu}10`, borderRadius: 8, padding: 12, marginBottom: 14 }}>
+          <p style={{ fontSize: 13, color: C.shu }}>💡 {data.tip}</p>
+        </div>
+      )}
+      <button onClick={() => setMore(m => !m)} aria-expanded={more} style={{
+        background: 'none', border: `1px dashed ${C.washiDark}`, borderRadius: 10,
+        padding: '8px 14px', fontSize: 13, cursor: 'pointer', color: C.textMuted, width: '100%',
+      }}>✍️ Zeichen genauer ansehen {more ? '▲' : '▼'}</button>
+      {more && (
+        <div style={{ marginTop: 14, textAlign: 'left' }}>
+          <p style={{ textAlign: 'center', color: C.textMuted, fontSize: 13, marginBottom: 12 }}>
+            Strichreihenfolge für <strong style={{ fontFamily: JP, fontSize: 20 }}>{char}</strong>
+          </p>
+          <StrokeDisplay char={char} />
+          <p style={{ textAlign: 'center', fontSize: 12, color: C.textMuted, margin: '10px 0 16px' }}>
+            Strichpfade: KanjiVG (CC BY-SA)
+          </p>
+          <p style={{ textAlign: 'center', color: C.textMuted, fontSize: 13, marginBottom: 12 }}>
+            Schreibe <strong style={{ fontFamily: JP, fontSize: 20 }}>{char}</strong> nach (freiwillig)
+          </p>
+          <DrawCanvas char={char} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Erklärkarte der Sonder-Lektion hx1 (data/kana.js: HX1.cards): ein Phänomen, die
+// Formel und 2–3 Beispielwörter. Wörter mit noch unbekannten Grundzeichen sind klar
+// „zum Hören“ markiert (lib/kanaQuiz.js: readableAt) – gelesen werden sie nicht abgefragt.
+export function SmallMarksCard({ card, lessonId }) {
+  return (
+    <div style={{ textAlign: 'center' }}>
+      <div style={{ fontSize: 72, fontFamily: JP, color: C.sumi, lineHeight: 1, marginBottom: 10 }}>{card.face}</div>
+      <h3 style={{ fontSize: 17, color: C.indigo, margin: '0 0 8px' }}>{card.title}</h3>
+      <p style={{ fontSize: 14, color: C.sumi, lineHeight: 1.6, margin: '0 0 10px' }}>{card.text}</p>
+      {card.mark && (
+        <div style={{ background: `${C.indigo}10`, borderRadius: 8, padding: '8px 10px', fontFamily: JP, fontSize: 16, color: C.indigo, marginBottom: 16 }}>
+          {card.mark}
+        </div>
+      )}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {card.examples.map(ex => {
+          const readable = readableAt(ex.kana, lessonId)
+          return (
+            <button key={ex.kana} onClick={() => speak(ex.kana)} style={{
+              display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left',
+              background: '#fff', border: `1px solid ${C.washiDark}`, borderRadius: 10,
+              padding: '8px 12px', cursor: 'pointer', color: C.sumi,
+            }}>
+              <span style={{ fontSize: 22 }}>{ex.emoji}</span>
+              <span style={{ fontFamily: JP, fontSize: 20, flex: 1 }}>{ex.kana}</span>
+              <span style={{ fontSize: 13, color: C.textMuted }}>{ex.de}</span>
+              <span style={{ fontSize: 11, color: readable ? C.matcha : C.textMuted, whiteSpace: 'nowrap' }}>
+                {readable ? '🔊 lesbar' : '👂 zum Hören'}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <p style={{ fontSize: 12, color: C.textMuted, marginTop: 10, lineHeight: 1.5 }}>
+        👂 = Grundzeichen lernst du später – hier nur anhören.
+      </p>
+    </div>
+  )
+}
+
+// Kana-Lektion. Ablauf: Einleitung → je Zeichen eine Seite (bzw. bei hx1 je Phänomen
+// eine Erklärkarte) → Wortquiz → Abschluss. Ohne Wortliste fällt das Quiz auf
+// Zeichen → Romaji (QuizStep) zurück.
 export function LessonPlayer({ lesson, onComplete, onClose }) {
-  const kana = lesson.kana
-  const totalSteps = kana.length * 3 + 2 // intro + (explain+stroke+draw) * n + quiz + done
+  const kana = lesson.kana || []
+  const cards = kana.length ? [] : (lesson.cards || [])
+  const items = kana.length ? kana : cards
+  const hasWords = (lesson.words || []).length >= 2
+  const totalSteps = items.length + 3 // Einleitung + Zeichen/Karten + Quiz + Abschluss
   const [step, setStep] = useState(0)
 
   const progress = Math.round((step / totalSteps) * 100)
   const isQuiz = step === totalSteps - 2
+  const isLast = step === totalSteps - 1
 
-  // Determine what to show
   let content = null
 
   if (step === 0) {
-    // Intro
     content = (
       <div style={{ textAlign: 'center', padding: '8px 0' }}>
         <div style={{ fontSize: 48, marginBottom: 12 }}>🗾</div>
         <h2 style={{ fontSize: 22, fontFamily: JP, color: C.indigo, marginBottom: 8 }}>
           {lesson.title}
         </h2>
-        <p style={{ color: C.textMuted, lineHeight: 1.6, marginBottom: 16 }}>
-          In dieser Lektion lernst du {kana.length} {lesson.script || 'Hiragana'}-Zeichen.
-          Jedes Zeichen wird erklärt, du siehst die Strichreihenfolge
-          und übst es selbst zu schreiben.
-        </p>
-        <div style={{ background: `${C.indigo}15`, borderRadius: 8, padding: 12, marginBottom: 8 }}>
-          <p style={{ fontSize: 13, color: C.indigo }}>
-            💡 <strong>Lerntipp:</strong> Strichreihenfolge ist wichtig –
-            sie macht das Schreiben schneller und natürlicher.
+        {kana.length ? (
+          <p style={{ color: C.textMuted, lineHeight: 1.6, marginBottom: 16 }}>
+            In dieser Lektion lernst du {kana.length} {lesson.script || 'Hiragana'}-Zeichen kennen
+            und liest sie gleich danach in echten Wörtern.
           </p>
-        </div>
+        ) : (
+          <p style={{ color: C.textMuted, lineHeight: 1.6, marginBottom: 16 }}>
+            {lesson.sub ? <strong>{lesson.sub}. </strong> : null}
+            Keine neuen Zeichen – nur kleine Zusätze, die aus bekannten Zeichen neue Laute machen.
+            Danach liest du ein paar Wörter damit.
+          </p>
+        )}
+        {kana.length > 0 && (
+          <div style={{ background: `${C.indigo}15`, borderRadius: 8, padding: 12, marginBottom: 8 }}>
+            <p style={{ fontSize: 13, color: C.indigo }}>
+              💡 <strong>Tipp:</strong> Strichfolge und Nachschreiben findest du bei jedem Zeichen
+              unter „✍️ Zeichen genauer ansehen“ – freiwillig.
+            </p>
+          </div>
+        )}
       </div>
     )
-  } else if (step === totalSteps - 1) {
-    // Done
+  } else if (isLast) {
     content = (
       <div style={{ textAlign: 'center', padding: '8px 0' }}>
         <div style={{ fontSize: 56, marginBottom: 12 }}>🎉</div>
@@ -131,12 +319,18 @@ export function LessonPlayer({ lesson, onComplete, onClose }) {
           よくできました！
         </h2>
         <p style={{ color: C.textMuted, marginBottom: 4 }}>Sehr gut gemacht!</p>
-        <p style={{ lineHeight: 1.6, marginBottom: 16 }}>
-          Du hast <strong>{kana.length} Zeichen</strong> gelernt und geübt.
-          Diese kommen in deinen Wiederholungen wieder.
-        </p>
+        {kana.length ? (
+          <p style={{ lineHeight: 1.6, marginBottom: 16 }}>
+            Du hast <strong>{kana.length} Zeichen</strong> gelernt und in Wörtern gelesen.
+            Diese kommen in deinen Wiederholungen wieder.
+          </p>
+        ) : (
+          <p style={{ lineHeight: 1.6, marginBottom: 16 }}>
+            Du kennst jetzt <strong>゛ ゜ ゃ っ ー</strong>. Sie begegnen dir ab jetzt in vielen Wörtern.
+          </p>
+        )}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {kana.map(k => (
+          {(kana.length ? kana : cards.map(c => c.face)).map(k => (
             <span key={k} style={{
               fontSize: 28, fontFamily: JP,
               background: `${C.matcha}20`, borderRadius: 8, padding: '4px 12px',
@@ -145,78 +339,17 @@ export function LessonPlayer({ lesson, onComplete, onClose }) {
         </div>
       </div>
     )
+  } else if (isQuiz) {
+    content = hasWords
+      ? <WordQuizStep lesson={lesson} onFinish={() => setStep(s => s + 1)} />
+      : <QuizStep kana={kana} onFinish={() => setStep(s => s + 1)} />
+  } else if (kana.length) {
+    const char = kana[step - 1]
+    content = <KanaIntroStep key={char} char={char} />
   } else {
-    // Determine which kana and which phase
-    const innerStep = step - 1
-    const kanaIdx = Math.floor(innerStep / 3)
-    const phase = innerStep % 3
-
-    // Quiz step comes before done
-    if (step === totalSteps - 2) {
-      content = <QuizStep kana={kana} onFinish={() => setStep(s => s + 1)} />
-    } else {
-      const char = kana[kanaIdx]
-      const data = KANA_DATA[char]
-
-      if (phase === 0) {
-        // Explain
-        content = (
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 88, fontFamily: JP,
-              color: C.sumi, lineHeight: 1, marginBottom: 12 }}>{char}</div>
-            <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginBottom: 16 }}>
-              <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 2 }}>Lesung</div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: C.indigo }}>{data?.romaji}</div>
-              </div>
-              <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 2 }}>Aussprache</div>
-                <div style={{ fontSize: 14, color: C.sumi }}>wie „{data?.romaji}" im Deutschen</div>
-              </div>
-            </div>
-            <button onClick={() => speak(char)} style={{
-              background: `${C.indigo}15`, border: `1px solid ${C.indigo}40`,
-              borderRadius: 20, padding: '6px 16px', fontSize: 13, cursor: 'pointer',
-              color: C.indigo, marginBottom: 16,
-            }}>🔊 Aussprechen</button>
-            {data?.tip && (
-              <div style={{ background: `${C.shu}10`, borderRadius: 8, padding: 12 }}>
-                <p style={{ fontSize: 13, color: C.shu }}>💡 Merkhilfe: {data.tip}</p>
-              </div>
-            )}
-          </div>
-        )
-      } else if (phase === 1) {
-        // Stroke order
-        content = (
-          <div>
-            <p style={{ textAlign: 'center', color: C.textMuted, fontSize: 13, marginBottom: 12 }}>
-              Strichreihenfolge für <strong style={{ fontFamily: JP, fontSize: 20 }}>{char}</strong>
-            </p>
-            <StrokeDisplay char={char} />
-            <p style={{ textAlign: 'center', fontSize: 12, color: C.textMuted, marginTop: 10 }}>
-              Strichpfade: KanjiVG (CC BY-SA)
-            </p>
-          </div>
-        )
-      } else {
-        // Draw
-        content = (
-          <div>
-            <p style={{ textAlign: 'center', color: C.textMuted, fontSize: 13, marginBottom: 12 }}>
-              Schreibe <strong style={{ fontFamily: JP, fontSize: 20 }}>{char}</strong> nach
-            </p>
-            <DrawCanvas char={char} />
-            <p style={{ textAlign: 'center', fontSize: 12, color: C.textMuted, marginTop: 8 }}>
-              Mit dem Finger oder Stift nachzeichnen
-            </p>
-          </div>
-        )
-      }
-    }
+    const card = cards[step - 1]
+    content = <SmallMarksCard key={card.id} card={card} lessonId={lesson.id} />
   }
-
-  const isLast = step === totalSteps - 1
 
   return (
     <div style={{
@@ -249,7 +382,7 @@ export function LessonPlayer({ lesson, onComplete, onClose }) {
         {content}
       </div>
 
-      {/* Footer – beim Quiz ausgeblendet, da QuizStep eigene Knöpfe hat */}
+      {/* Footer – beim Quiz ausgeblendet, da das Quiz eigene Knöpfe hat */}
       {!isQuiz && (
         <div style={{ padding: '16px 20px', background: '#fff', borderTop: `1px solid ${C.washiDark}` }}>
           {isLast ? (

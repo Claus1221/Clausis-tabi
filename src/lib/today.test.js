@@ -72,7 +72,7 @@ describe('nextAction – Weiter (Normalfall)', () => {
 
 describe('nextAction – Wiederholen zuerst', () => {
   it(`ab ${REVIEW_FIRST} Karten heute: Wiederholen mit Kartenzahl und Minuten`, () => {
-    const p = withSrs(doneThrough('h3'), { due: 15 }) // 15 Kana (h1–h3), nächste Station c1
+    const p = withSrs(doneThrough('hx1'), { due: 15 }) // 15 Kana (h1–h3, hx1 ohne Karten), nächste Station c1
     const a = act(p)
     expect(a.kind).toBe('review')
     expect(a.primary).toEqual({ action: 'review', label: 'Wiederholen (15 Karten, ~6 Min.)' })
@@ -80,7 +80,7 @@ describe('nextAction – Wiederholen zuerst', () => {
     expect(a.secondary.node.id).toBe('c1')
   })
   it('14 Karten reichen nicht: Weiter bleibt Primär', () => {
-    const a = act(withSrs(doneThrough('h3'), { due: 14 }))
+    const a = act(withSrs(doneThrough('hx1'), { due: 14 }))
     expect(a.today).toBe(14)
     expect(a.kind).toBe('next')
     expect(a.secondary).toEqual({ action: 'review', label: '14 wiederholen' })
@@ -114,7 +114,7 @@ describe('nextAction – Wiederholen zuerst', () => {
 describe('nextAction – höchstens eine neue Hauptstation am Tag', () => {
   const today = h => ({ history: { [TODAY]: h } })
   it('Kapitel als nächste Station, heute schon ein Kapitel: Pause statt Kapitel, Trotzdem-weiter bleibt', () => {
-    const a = act(withSrs(doneThrough('h3', today({ chapters: 1 }))))
+    const a = act(withSrs(doneThrough('hx1', today({ chapters: 1 }))))
     expect(a.kind).toBe('rest')
     expect(a.capped).toBe(true)
     expect(a.primary).toMatchObject({ action: 'rest', label: 'Für heute geschafft ✓' })
@@ -122,7 +122,7 @@ describe('nextAction – höchstens eine neue Hauptstation am Tag', () => {
     expect(a.secondary.node.id).toBe('c1')
   })
   it('… mit fälligen Karten: Wiederholen (auch unter 15)', () => {
-    const a = act(withSrs(doneThrough('h3', today({ chapters: 1 })), { due: 3 }))
+    const a = act(withSrs(doneThrough('hx1', today({ chapters: 1 })), { due: 3 }))
     expect(a.kind).toBe('review')
     expect(a.primary.label).toBe('Wiederholen (3 Karten, ~1 Min.)')
     expect(a.secondary.label).toBe(`Trotzdem weiter: ${label('c1')}`)
@@ -205,7 +205,7 @@ describe('nextAction – höchstens eine neue Hauptstation am Tag', () => {
     expect(grammar.primary.node).toMatchObject({ type: 'grammar', id: 'g2' })
   })
   it('gestern geschafft zählt nicht für heute', () => {
-    const a = act(withSrs(doneThrough('h3', { history: { [PAST]: { chapters: 1 } } })))
+    const a = act(withSrs(doneThrough('hx1', { history: { [PAST]: { chapters: 1 } } })))
     expect(a.kind).toBe('next')
     expect(a.primary.node.id).toBe('c1')
   })
@@ -214,19 +214,19 @@ describe('nextAction – höchstens eine neue Hauptstation am Tag', () => {
 describe('nextAction – Rückkehr hat Vorrang', () => {
   const away = { xpByDate: { '2026-11-01': 50 } } // 43 Tage Pause
   it('Pause erkannt: Willkommen zurück, Weiter als Zweitknopf – auch bei vielen fälligen Karten', () => {
-    const p = withSrs(doneThrough('h3', away), { due: 15 })
+    const p = withSrs(doneThrough('hx1', away), { due: 15 })
     const a = act(p)
     expect(a.kind).toBe('comeback')
     expect(a.primary.action).toBe('comeback')
     expect(a.secondary).toMatchObject({ action: 'next', label: `Weiter: ${label('c1')}` })
   })
   it('Rückkehr schlägt auch die Tagesregel', () => {
-    const a = act(withSrs(doneThrough('h3', { ...away, history: { [TODAY]: { chapters: 1 } } })))
+    const a = act(withSrs(doneThrough('hx1', { ...away, history: { [TODAY]: { chapters: 1 } } })))
     expect(a.kind).toBe('comeback')
     expect(a.secondary.label).toBe(`Weiter: ${label('c1')}`)
   })
   it('Ablauf abgeschlossen: normale Rangfolge', () => {
-    const p = withSrs(doneThrough('h3', { ...away, comebackAt: TODAY, comebackDone: TODAY }), { due: 15 })
+    const p = withSrs(doneThrough('hx1', { ...away, comebackAt: TODAY, comebackDone: TODAY }), { due: 15 })
     expect(act(p).kind).toBe('review')
   })
   it('Fixture Stand c20 mit langer Pause', () => {
@@ -264,7 +264,7 @@ describe('nextAction – alles erledigt', () => {
   })
   it('mit KI-Key, aber ohne passendes Gespräch: weiter zu „alles erledigt“', () => {
     const path = PATH.slice(0, PATH.findIndex(n => n.id === 'h3') + 1) // keine Szene im Pfad
-    const p = withSrs(doneThrough('h3'))
+    const p = withSrs(doneThrough('hx1'))
     expect(lastOpenTalk(p, path)).toBeNull()
     const a = act(p, { aiReady: true, path })
     expect(a.current).toBeNull()
@@ -275,7 +275,7 @@ describe('nextAction – alles erledigt', () => {
     expect(act(withSrs(allDone(), { due: 20 }), { aiReady: true }).kind).toBe('review')
   })
   it('lastOpenTalk: nur Gespräche zu gemeisterten Szenen', () => {
-    expect(lastOpenTalk(doneThrough('h3'))).toBeNull()
+    expect(lastOpenTalk(doneThrough('hx1'))).toBeNull()
     expect(lastOpenTalk(doneThrough('d1')).sceneId).toBe('d1')
   })
 })
@@ -283,10 +283,10 @@ describe('nextAction – alles erledigt', () => {
 describe('nextAction – Zweitknopf und Reinheit', () => {
   const cases = [
     withSrs(doneThrough('h2')),
-    withSrs(doneThrough('h3'), { due: 15 }),
-    withSrs(doneThrough('h3', { history: { [TODAY]: { chapters: 1 } } })),
+    withSrs(doneThrough('hx1'), { due: 15 }),
+    withSrs(doneThrough('hx1', { history: { [TODAY]: { chapters: 1 } } })),
     withSrs(doneThrough('h7', { history: { [TODAY]: { chapters: 1 } } })),
-    withSrs(doneThrough('h3', { xpByDate: { '2026-11-01': 50 } })),
+    withSrs(doneThrough('hx1', { xpByDate: { '2026-11-01': 50 } })),
     withSrs(doneThrough('c3', { history: { [TODAY]: { scenes: 1 } } }), { due: 2 }),
     c20,
   ]
@@ -303,7 +303,7 @@ describe('nextAction – Zweitknopf und Reinheit', () => {
   })
   it('liest nur: eingefrorener Lernstand, gleiches Ergebnis bei gleichem `now`', () => {
     const deepFreeze = o => { Object.values(o).forEach(v => v && typeof v === 'object' && deepFreeze(v)); return Object.freeze(o) }
-    const p = deepFreeze(withSrs(doneThrough('h3', { history: { [TODAY]: { chapters: 1 } } }), { due: 3 }))
+    const p = deepFreeze(withSrs(doneThrough('hx1', { history: { [TODAY]: { chapters: 1 } } }), { due: 3 }))
     const a = act(p)
     expect(act(p)).toEqual(a)
   })

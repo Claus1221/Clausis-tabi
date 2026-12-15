@@ -16,7 +16,7 @@ import { periodBuckets, weekSummary } from '../lib/progress.js'
 import { chapterSrsKeys } from '../lib/chapters.js'
 import { learnedItems } from '../lib/learned.js'
 import { isGrammarKey } from '../lib/grammarSrs.js'
-import { isNodeDone, isRequiredStation } from '../lib/path.js'
+import { requiredTally } from '../lib/path.js'
 import { sceneTalksDone, isGrammarTalkId } from '../lib/talk.js'
 import { learningStats, markPauseWeeks } from '../lib/stats.js'
 import { effectiveGoal } from '../lib/comeback.js'
@@ -512,10 +512,10 @@ function Statistik({ progress }) {
   const fiveStar = Object.values(progress.chapterStars || {}).filter(v => v >= 5).length
   const goalPos = PATH.findIndex(n => n.type === 'goal')
   // Nur Pflicht-Stationen (optionale Talk-Knoten zählen nicht zum Gipfel/zur Reise).
-  const preGoal = PATH.slice(0, goalPos).filter(isRequiredStation)
-  const preGoalDone = preGoal.filter(n => isNodeDone(n, progress)).length
-  const contentNodes = PATH.filter(isRequiredStation)
-  const nodesDone = contentNodes.filter(n => isNodeDone(n, progress)).length
+  // Nachgeholte Stationen (catchUp, z. B. hx1) zählen für Bestandsnutzer erst, wenn
+  // sie erledigt sind (lib/path.js: requiredTally) – kein Abzeichen geht verloren.
+  const { done: preGoalDone, total: preGoalTotal } = requiredTally(PATH, progress, { end: goalPos })
+  const { done: nodesDone, total: nodesTotal } = requiredTally(PATH, progress)
 
   const badges = [
     { icon: '👣', label: 'Erste Schritte', sub: 'Erste Lektion geschafft', now: Math.min(completed.length, 1), goal: 1 },
@@ -533,10 +533,10 @@ function Statistik({ progress }) {
     { icon: '📐', label: 'Grammatik-Kenner', sub: 'Alle Grammatik-Themen verstanden', now: grammarDone, goal: GRAMMAR.length },
     { icon: '🎓', label: 'Fest im Kopf', sub: 'Erste Vokabel „Gemeistert"', now: Math.min(stageCounts[4].n, 1), goal: 1 },
     { icon: '⭐', label: 'Sternenhimmel', sub: 'Drei Kapitel mit 5 Sternen', now: Math.min(fiveStar, 3), goal: 3 },
-    { icon: '🗻', label: 'Gipfel erreicht', sub: 'Alle Stationen bis zum Fuji', now: preGoalDone, goal: preGoal.length },
+    { icon: '🗻', label: 'Gipfel erreicht', sub: 'Alle Stationen bis zum Fuji', now: preGoalDone, goal: preGoalTotal },
     { icon: '📖', label: 'Geschichte komplett', sub: 'Alle Kapitel erlebt', now: chaptersDone, goal: CHAPTERS.length },
     { icon: '🏆', label: 'Level 5', sub: '5000 XP gesammelt', now: Math.min(stats.level, 5), goal: 5 },
-    { icon: '🏯', label: 'Reise vollendet', sub: 'Jede Station der Reise gemeistert', now: nodesDone, goal: contentNodes.length },
+    { icon: '🏯', label: 'Reise vollendet', sub: 'Jede Station der Reise gemeistert', now: nodesDone, goal: nodesTotal },
   ].map(b => ({ ...b, earned: b.now >= b.goal }))
   const earnedCount = badges.filter(b => b.earned).length
 

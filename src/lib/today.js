@@ -6,6 +6,7 @@ import { comebackState, minutesFor } from './comeback.js'
 import { weakChapterList, chapterSrsKeys } from './chapters.js'
 import { talkForScene, talkGate } from './talk.js'
 import { srsStageIndex } from './srs.js'
+import { retiredKanaSet } from './learned.js'
 import { DIALOGS } from '../data/dialogs.js'
 
 // ─── Heute-Kopf der Reise: die EINE nächste Aktion ───────────────────────────
@@ -161,16 +162,18 @@ export function nextAction(progress, settings, { now = new Date(), path = PATH, 
 //   keys   die Karten (für „Kurz üben“)
 //   total  Anzahl
 //   firm   davon gefestigt oder besser (srsStageIndex ≥ 3, wie die Kapitel-Sterne)
-//   due    davon jetzt fällig (nur Karten, die schon im Plan stehen)
+//   due    davon jetzt fällig (nur Karten, die schon im Plan stehen; stillgelegte Kana
+//          – lib/learned.js: isRetiredKana – zählen nicht, wie in der Wiederholung)
 export function stationCardSummary(node, progress, { now = new Date() } = {}) {
   const keys = nodeCardKeys(node)
   const srs = progress?.srs || {}
   const nowStr = localDateTime(now)
+  const retired = node?.type === 'kana' ? retiredKanaSet(progress) : new Set()
   let firm = 0, dueN = 0
   for (const k of keys) {
     const e = srs[k]
     if (srsStageIndex(e) >= 3) firm++
-    if (e && isDueAt(e, nowStr)) dueN++
+    if (e && isDueAt(e, nowStr) && !retired.has(k)) dueN++
   }
   return { keys, total: keys.length, firm, due: dueN }
 }

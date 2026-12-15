@@ -1,9 +1,9 @@
-import { KANA_DATA, LESSONS } from '../data/kana.js'
+import { KANA_DATA, LESSONS, KANA_LESSON_BY_ID } from '../data/kana.js'
 import { WORD_BLOCKS, WORD_BY_KANJI } from '../data/words.js'
 import { CHAPTER_BY_ID, CHAPTER_WORD } from '../data/chapters.js'
 import { PATH } from '../data/path.js'
 import { localDate, localDateTime } from '../useProgress.js'
-import { learnedItems } from './learned.js'
+import { learnedItems, retiredKanaSet } from './learned.js'
 import { isGrammarKey } from './grammarSrs.js'
 import { isSentenceKey, sentenceOfKey, sentencesForStation, sentenceKey } from './sentences.js'
 import { srsStageIndex } from './srs.js'
@@ -64,7 +64,7 @@ export function nodeWordKeys(node) {
 const stationSentenceKeys = id => sentencesForStation(id).map(s => sentenceKey(s.id))
 export function nodeCardKeys(node) {
   if (!node) return []
-  if (node.type === 'kana') return [...(LESSONS.find(l => l.id === node.id)?.kana || [])]
+  if (node.type === 'kana') return [...(KANA_LESSON_BY_ID[node.id]?.kana || [])]   // hx1: keine Karten
   if (node.type === 'dialog') return stationSentenceKeys(node.id)
   if (node.type === 'chapter') return [...nodeWordKeys(node), ...stationSentenceKeys(node.id)]
   return nodeWordKeys(node)
@@ -138,6 +138,9 @@ export function reviewedToday(progress, keys, today = localDate()) {
 // Überfälligkeit absteigend; bei Gleichstand stabil nach Lern-Reihenfolge.
 // `stageWords` ersetzt bei Bedarf die Menge der vorgezogenen Wörter (Wiedereinstieg:
 // die Wörter der letzten beiden Etappen).
+// Stillgelegte Kana (lib/learned.js: isRetiredKana) fehlen hier – und damit in jedem
+// Deck und jedem Fällig-Zähler, der auf dieser Rangliste aufbaut. Ihr srs-Eintrag bleibt
+// unverändert; fällt die Stilllegung weg, sind sie sofort wieder dabei.
 export function rankDueCards(progress, { now = new Date(), path = PATH, exclude = [], stageWords } = {}) {
   const p = progress || {}
   const srs = p.srs || {}
@@ -145,6 +148,7 @@ export function rankDueCards(progress, { now = new Date(), path = PATH, exclude 
   const today = localDate(now)
   const skip = new Set(exclude)
   const ctx = { stageWords: stageWords || stageWordKeys(p, path), extra: p.extraPhrases || {} }
+  const retired = retiredKanaSet(p)
   return learnedItems(p)
     .map((key, order) => ({ key, order, entry: srs[key] }))
     .filter(c => !skip.has(c.key) && isDueAt(c.entry, nowStr))
@@ -155,6 +159,7 @@ export function rankDueCards(progress, { now = new Date(), path = PATH, exclude 
       overdue: overdueRatio(c.entry, today),
       retry: c.entry?.lr === today,
     }))
+    .filter(c => c.cls !== 'kana' || !retired.has(c.key))
     .sort((a, b) => RANK[a.cls] - RANK[b.cls] || a.firm - b.firm || b.overdue - a.overdue || a.order - b.order)
 }
 
