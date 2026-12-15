@@ -122,7 +122,10 @@ describe('Inhalte', () => {
     expect(beats[beats.length - 1].chapterId).toBe('c20')
     const c20Story = CHAPTER_BY_ID.c20.steps.filter(s => s.kind === 'story')
     expect(beats[beats.length - 1].text).toBe(c20Story[c20Story.length - 1].text)
-    expect(beats.some(b => /^Neu:/.test(b.text))).toBe(false) // Erklär-Zeilen sind keine Handlung
+    // Erklär-Zeilen sind keine Handlung – in keinem Kapitel
+    const all = recapBeats({ completedChapters: Object.keys(CHAPTER_BY_ID) }, { count: 999 })
+    expect(all.filter(b => /^(Neu|Schon bekannt)\b/.test(b.text))).toEqual([])
+    expect(recapBeats({ completedChapters: ['c4'] }).every(b => b.jp)).toBe(true)
   })
   it('ohne erledigtes Kapitel kein Rückblick', () => {
     expect(recapBeats({ completedChapters: [] })).toEqual([])
@@ -150,10 +153,11 @@ describe('Kurz-Test', () => {
     expect(tasks.length).toBeLessThanOrEqual(QUICK_TEST_WORLDS * QUICK_TEST_PER_WORLD)
     expect(tasks.length).toBeGreaterThanOrEqual(10)
     const worlds = [...new Set(tasks.map(t => t.worldKey))]
-    expect(worlds).toEqual(['東京・五', '友達・一', '友達・二'])
+    // c20 ist nach der alten Ordnung gespielt: der Fuji (e7) liegt dort vor Tokyo.
+    expect(worlds).toEqual(['e5', 'e6', 'e8'])
     for (const w of worlds) expect(tasks.filter(t => t.worldKey === w).length).toBeLessThanOrEqual(QUICK_TEST_PER_WORLD)
     // Welten mit genug Stoff bekommen volle vier Aufgaben
-    expect(tasks.filter(t => t.worldKey === '友達・二').length).toBe(QUICK_TEST_PER_WORLD)
+    expect(tasks.filter(t => t.worldKey === 'e8').length).toBe(QUICK_TEST_PER_WORLD)
   })
   it('alle drei Aufgabenarten kommen vor', () => {
     expect(new Set(tasks.map(t => t.kind))).toEqual(new Set(['listen', 'build', 'scene']))
@@ -190,8 +194,8 @@ describe('Kurz-Test', () => {
   // Rückkehr heute nach langer Pause, Kurz-Test heute gemacht.
   const back = { ...c20, xpByDate: xpOn('2026-10-01'), lastActive: '2026-10-01', comebackAt: TODAY }
   it('Welten zum Auffrischen samt Kapitel zum Üben', () => {
-    const p = { ...back, etappeStatusAt: TODAY, etappeStatus: { '友達・二': 'auffrischen', '友達・一': 'ok' } }
-    expect(refreshWorlds(p, { today: TODAY })).toEqual([{ key: '友達・二', world: '友達・二', sub: 'Die Verabredung', chapterId: 'c20' }])
+    const p = { ...back, etappeStatusAt: TODAY, etappeStatus: { e8: 'auffrischen', e7: 'ok' } }
+    expect(refreshWorlds(p, { today: TODAY })).toEqual([{ key: 'e8', world: '友達', sub: 'Mit Yuki unterwegs', chapterId: 'c20' }])
   })
   it('Kurz-Test erledigt, sobald etappeStatusAt ab dem Tag der Rückkehr gesetzt ist (übersteht einen App-Neustart)', () => {
     expect(quickTestDone({ etappeStatusAt: TODAY }, TODAY)).toBe(true)
@@ -201,7 +205,7 @@ describe('Kurz-Test', () => {
     expect(quickTestDone({ etappeStatusAt: TODAY }, null)).toBe(false)
   })
   it('„auffrischen“ aus dem Kurz-Test einer früheren Rückkehr gilt nicht mehr', () => {
-    const status = { '友達・二': 'auffrischen' }
+    const status = { e8: 'auffrischen' }
     const old = { ...back, etappeStatusAt: '2026-08-01', etappeStatus: status }
     expect(freshEtappeStatus(old, TODAY)).toEqual({})
     expect(refreshWorlds(old, { today: TODAY })).toEqual([])
@@ -210,13 +214,13 @@ describe('Kurz-Test', () => {
     expect(freshEtappeStatus({ ...c20, xpByDate: xpOn('2026-12-13'), etappeStatusAt: TODAY, etappeStatus: status }, TODAY)).toEqual({})
   })
   it('nur die Welten des aktuellen Kurz-Tests gelten (etappeStatusKeys), ältere Einträge der Map nicht', () => {
-    // Map per Deep-Merge: 友達・一 stammt aus einem früheren Test, diesmal nur 友達・二 geprüft.
-    const p = { ...back, etappeStatusAt: TODAY, etappeStatusKeys: ['友達・二'], etappeStatus: { '友達・一': 'auffrischen', '友達・二': 'ok' } }
-    expect(freshEtappeStatus(p, TODAY)).toEqual({ '友達・二': 'ok' })
+    // Map per Deep-Merge: e7 stammt aus einem früheren Test, diesmal nur e8 geprüft.
+    const p = { ...back, etappeStatusAt: TODAY, etappeStatusKeys: ['e8'], etappeStatus: { e7: 'auffrischen', e8: 'ok' } }
+    expect(freshEtappeStatus(p, TODAY)).toEqual({ e8: 'ok' })
     expect(refreshWorlds(p, { today: TODAY })).toEqual([])
     // Lernstand ohne das neue Feld: ganze Map wie bisher
-    const legacy = { ...back, etappeStatusAt: TODAY, etappeStatus: { '友達・一': 'auffrischen' } }
-    expect(freshEtappeStatus(legacy, TODAY)).toEqual({ '友達・一': 'auffrischen' })
+    const legacy = { ...back, etappeStatusAt: TODAY, etappeStatus: { e7: 'auffrischen' } }
+    expect(freshEtappeStatus(legacy, TODAY)).toEqual({ e7: 'auffrischen' })
   })
   it('Welt-Schlüssel sind eindeutig', () => {
     const keys = worldsOf(PATH).map(w => w.key)

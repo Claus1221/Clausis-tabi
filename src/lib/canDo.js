@@ -1,18 +1,24 @@
 import { PATH } from '../data/path.js'
+import { STAGE_BY_ID } from '../data/stages.js'
 import { LESSONS } from '../data/kana.js'
 import { localDate } from '../useProgress.js'
 import { etappeProgress } from './path.js'
 import { worldsOf, etappeKey, freshEtappeStatus } from './comeback.js'
+import { sentenceById, sentenceSay } from './sentences.js'
 
 // ─── „Mein Japanisch“: was schon sitzt, und wo der Rest kommt ────────────────
 // Reine Funktionen (kein React) für screens/meinjapanisch.jsx.
 
-// Kann-Liste: alle Welten, in denen schon mindestens eine Pflicht-Station erledigt ist
-// (vorerst nach Welten aus PATH; Etappen kommen mit Schritt 10/11).
+// Kann-Liste: alle Etappen, in denen schon mindestens eine Pflicht-Station erledigt ist –
+// mit Kann-Satz und Beispielsatz aus data/stages.js. Der Kann-Satz ist erst bei 'gestempelt'
+// eine Aussage; bei 'unterwegs' (evtl. erst ein Kana-Trittstein erledigt) zeigt ihn der
+// Screen als Ziel. Noch nicht begonnene fehlen bewusst:
+// Die Liste heißt „Was du schon kannst“, den Rest zeigt die Reise.
 //   status    'gestempelt' (alle Pflicht-Stationen erledigt) | 'unterwegs'
 //   refresh   der Kurz-Test der laufenden Rückkehr hat die Welt als „auffrischen“
 //             markiert (lib/comeback.js: freshEtappeStatus)
-// → [{ key, world, sub, done, total, status, refresh }]
+//   canDo, canDoJp, canDoSay  Kann-Satz, Beispielsatz und sein Sprechtext (null ohne Etappe)
+// → [{ key, world, sub, done, total, status, refresh, canDo, canDoJp, canDoSay }]
 export function canDoList(progress, { path = PATH, today = localDate() } = {}) {
   const fresh = freshEtappeStatus(progress || {}, today)
   const keyAt = new Map(worldsOf(path).map(w => [w.start, w.key]))
@@ -20,15 +26,19 @@ export function canDoList(progress, { path = PATH, today = localDate() } = {}) {
     .filter(w => w.done > 0)
     .map(w => {
       const key = keyAt.get(w.start) ?? etappeKey(w)
+      const stage = STAGE_BY_ID[w.etappe]
       return {
         key, world: w.world, sub: w.sub, done: w.done, total: w.total,
         status: w.done >= w.total ? 'gestempelt' : 'unterwegs',
         refresh: fresh[key] === 'auffrischen',
+        canDo: stage?.canDo || null,
+        canDoJp: stage?.canDoJp || null,
+        canDoSay: stage ? sentenceSay(sentenceById(stage.canDoSentence)) : null,
       }
     })
 }
 
-// Welt-Name je Station: 'word:wb1' → 'ひらがな・三 & 文の基本'. Für den Hinweis „kommt auf
+// Welt-Name je Station: 'word:wb1' → '富士'. Für den Hinweis „kommt auf
 // der Reise · <Welt>“ beim Nachschlagen.
 export function worldOfStation(path = PATH) {
   const out = {}

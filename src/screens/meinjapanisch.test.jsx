@@ -23,23 +23,37 @@ const render = (progress, initialView) => renderToString(
 const empty = { ...DEFAULT_PROGRESS }
 
 describe('MeinJapanischScreen – Kopf und Umschalter', () => {
-  it('Kann-Liste mit Welten, Stand x/y und gestempelt/unterwegs; Satzbuch ist Standard', () => {
+  it('Kann-Liste mit Etappen, Stand x/y und gestempelt/unterwegs; Satzbuch ist Standard', () => {
     const html = render(c20)
     expect(html).toContain('Mein Japanisch')
     expect(html).toContain('WAS DU SCHON KANNST')
-    // Gestempelte Welten sind eingeklappt: nur die zuletzt gestempelte steht da, die
-    // erste Welt verbirgt sich hinter „N weitere Welten gestempelt“.
+    // Gestempelte Etappen sind eingeklappt: nur die zuletzt gestempelte steht da, die
+    // erste verbirgt sich hinter „N weitere Etappen gestempelt“.
     expect(html).not.toContain(PATH[0].world)
-    expect(html).toMatch(/\d+ weitere Welten gestempelt – alle zeigen/)
+    expect(html).toMatch(/\d+ weitere Etappen gestempelt – alle zeigen/)
     expect(html).toContain('印 gestempelt')
     expect(html).not.toContain('auffrischen')
-    // Eine Lücke in der ersten Welt → dort „unterwegs“ mit x/y.
+    // Gestempelt: Kann-Satz als Aussage mit Beispielsatz.
+    expect(html).toContain('>Ich kann beschreiben, was ich in der Natur sehe.')
+    expect(html).toContain('山が高いです。')
+    // Die laufende Etappe: Titel, Kann-Satz nur als Ziel, „unterwegs“ mit x/y.
+    expect(html).toContain('>Mit Yuki unterwegs<')
+    expect(html).toContain('友達</span> · 10/12')
+    expect(html).toContain('Ziel: Ich kann von mir erzählen')
+    expect(html).not.toContain('明日公園へ行きましょう。')
+    expect(html).toContain('>unterwegs<')
+    // Eine Lücke vor dem Stand (nachholbar) nimmt keinen Stempel weg.
     const gap = render({ ...c20, completedLessons: c20.completedLessons.filter(id => id !== 'h2') })
-    expect(gap).toContain('Erste Schritte · 3/4')
-    expect(gap).toContain('>unterwegs<')
+    expect(gap.match(/>unterwegs</g)).toHaveLength(1)
     expect(html).toMatch(/aria-pressed="true"[^>]*>会 Satzbuch/)
     expect(html).toContain('data-testid="satzbuch"')
     expect(html).not.toContain('data-testid="statistik"')
+  })
+  it('nur ein Kana-Trittstein erledigt: kein Kann-Satz als Aussage', () => {
+    const html = render({ ...empty, completedLessons: ['h1'] })
+    expect(html).toContain('>Ankommen<')
+    expect(html).toContain('Ziel: Ich kann mich vorstellen')
+    expect(html).not.toContain('>Ich kann')
   })
   it('leerer Lernstand: Hinweis statt Kann-Liste', () => {
     const html = render(empty)

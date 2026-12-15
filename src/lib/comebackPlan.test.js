@@ -128,10 +128,10 @@ describe('Rückstand: Grenzfälle', () => {
 describe('Kurz-Test: sichere Etappen staffeln', () => {
   it('nur überfällige Karten der sicheren Welt', () => {
     const p = longPauseProfile()
-    const keys = strongWorldDueKeys(p, ['友達・二'], { now: NOW })
+    const keys = strongWorldDueKeys(p, ['e8'], { now: NOW })
     expect(keys.length).toBeGreaterThan(0)
     expect(keys.length).toBeLessThan(40)
-    const world = worldWordKeys(worldsOf().find(w => w.key === '友達・二'))
+    const world = worldWordKeys(worldsOf().find(w => w.key === 'e8'))
     for (const k of keys) expect(world.has(k)).toBe(true)
   })
 })

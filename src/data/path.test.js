@@ -6,6 +6,8 @@ import { GRAMMAR } from './grammar.js'
 import { CHAPTERS } from './chapters.js'
 import { DIALOGS } from './dialogs.js'
 import { TALK_BY_ID, TALK_BY_SCENE } from './talks.js'
+import { STAGES } from './stages.js'
+import { GRAMMAR_ORDER, GRAMMAR_SEQ } from './grammar.js'
 import { dialogRequirements } from '../lib/dialog.js'
 import { pathNodeMeta, stationStates, mapStates } from '../lib/path.js'
 import { SCENE_THEME_NAMES } from '../lib/scene.jsx'
@@ -55,9 +57,9 @@ describe('PATH: Integrität', () => {
     expect(ADDED_SINCE.filter(id => !ids.has(id))).toEqual([])
   })
 
-  it('hx1: Kana-Station nach h3 vor c1, nachholbar (catchUp), mit eigenem Gesicht', () => {
+  it('hx1: Kana-Station nach h3 vor c1, mit eigenem Gesicht', () => {
     const i = indexOf('hx1')
-    expect(PATH[i]).toEqual({ type: 'kana', id: 'hx1', catchUp: true })
+    expect(PATH[i]).toEqual({ type: 'kana', id: 'hx1' })
     expect(PATH[i - 1].id).toBe('h3')
     expect(PATH[i + 1].id).toBe('c1')
     expect(pathNodeMeta(PATH[i])).toMatchObject({ face: 'が', label: 'Kleine Zeichen & Striche', kind: 'Kleine Zeichen', size: 'small' })
@@ -164,6 +166,53 @@ describe('PATH: Integrität', () => {
       }
     }
     expect(late).toEqual([])
+  })
+
+  it('jede Grammatik, die ein Kapitel im Satzbau oder in Lücken verlangt, liegt im Pfad VOR dem Kapitel', () => {
+    // Von Hand aus den gap-/build-Schritten abgeleitet (die Daten nennen keine Grammatik).
+    const NEEDS = {
+      c3: ['g1', 'g2', 'g4', 'g6'], c4: ['g3', 'g4', 'g5', 'g10', 'g24'], c5: ['g3', 'g5', 'g7'], c6: ['g1', 'g4', 'g7', 'g8', 'g9'],
+      c7: ['g1', 'g2', 'g8'], c8: ['g4', 'g5', 'g6', 'g25'], c9: ['g3', 'g7', 'g8', 'g24'], c10: ['g3', 'g5', 'g6', 'g24'],
+      c11: ['g1', 'g5', 'g9', 'g24'], c12: ['g4', 'g5', 'g7', 'g9'], c13: ['g1', 'g2'], c14: ['g5', 'g9', 'g24'],
+      c15: ['g1', 'g5', 'g23'], c16: ['g11'], c17: ['g12'], c18: ['g9', 'g13', 'g24'], c19: ['g9', 'g14', 'g29'],
+      c20: ['g15', 'g29'], c21: ['g4', 'g15'], c22: ['g5', 'g13'], c23: ['g7', 'g16'], c24: ['g7', 'g18', 'g19', 'g25'],
+      c25: ['g4', 'g9'], c26: ['g20'], c27: ['g21'], c28: ['g7', 'g22'],
+    }
+    const late = []
+    for (const [c, gs] of Object.entries(NEEDS)) for (const g of gs) if (indexOf(g) < 0 || indexOf(g) > indexOf(c)) late.push(`${c} braucht ${g}`)
+    expect(late).toEqual([])
+    // Umgekehrt: g29 sagt „ましょう kennst du schon“ – das führt c12 ein.
+    expect(indexOf('c12')).toBeLessThan(indexOf('g29'))
+  })
+
+  it('höchstens zwei Grammatik-Stationen am Stück', () => {
+    let run = 0
+    for (const n of stations) {
+      run = n.type === 'grammar' ? run + 1 : 0
+      expect(run, n.id).toBeLessThanOrEqual(2)
+    }
+  })
+
+  it('zehn Etappen in Reihenfolge; Fuji schließt e7 ab, der Abschied steht am Ende', () => {
+    expect(PATH.filter(n => n.world).map(n => n.etappe)).toEqual(STAGES.map(s => s.id))
+    const goal = indexOf('fuji')
+    expect(PATH[goal - 1].id).toBe('c6')
+    expect(PATH[goal + 1].etappe).toBe('e8')
+    expect(stations[stations.length - 1].id).toBe('c16')
+  })
+
+  it('Kana-Lektionen und Kapitel der Haupterzählung behalten ihre Reihenfolge', () => {
+    const ids = re => stations.map(n => n.id).filter(id => re.test(id))
+    expect(ids(/^h\d+$/)).toEqual(Array.from({ length: 10 }, (_, i) => `h${i + 1}`))
+    expect(ids(/^k\d+$/)).toEqual(Array.from({ length: 10 }, (_, i) => `k${i + 1}`))
+    const main = list => list.filter(id => /^c\d+$/.test(id) && !['c3', 'c4', 'c5', 'c6'].includes(id))
+    expect(main(stations.map(n => n.id))).toEqual(main(SNAPSHOT_2026_12_14))
+  })
+
+  it('GRAMMAR_ORDER folgt dem Pfad und enthält jedes Thema genau einmal', () => {
+    expect(GRAMMAR_ORDER).toEqual(stations.filter(n => n.type === 'grammar').map(n => n.id))
+    expect([...GRAMMAR_ORDER].sort()).toEqual(GRAMMAR.map(g => g.id).sort())
+    expect(GRAMMAR_SEQ.every(Boolean)).toBe(true)
   })
 
   it('jede Welt hat mindestens eine Station', () => {

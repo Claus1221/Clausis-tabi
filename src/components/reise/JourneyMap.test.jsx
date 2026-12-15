@@ -29,14 +29,15 @@ describe('JourneyMap', () => {
   it('Stand c20: erledigte Welten eingeklappt mit ✓ x/x und Sterne-Schnitt; aktuelle Welt offen', () => {
     const html = render(c20)
     const collapsed = collapsibleWorlds(PATH, stationStates(PATH, c20), c20)
-    expect(collapsed.size).toBeGreaterThan(5)
+    // e2, e3, e6 – in e1, e4, e5 wartet etwas Nachholbares (NEU), e7 liegt direkt vor der aktuellen
+    expect([...collapsed].map(i => PATH[i].etappe)).toEqual(['e2', 'e3', 'e6'])
     expect((html.match(/data-world-collapsed=/g) || []).length).toBe(collapsed.size)
     expect(html).toMatch(/✓ \d+\/\d+/)
     expect(html).toContain('aufklappen ▾')
     expect(html).toMatch(/⭐ \d,\d/)
     // Station der eingeklappten Welt fehlt, die aktuelle ist da
-    expect(html).not.toContain('data-node="c3"')
-    // der Gipfel bleibt auch in der eingeklappten Welt sichtbar und antippbar
+    expect(html).not.toContain('data-node="c8"')
+    // der Gipfel bleibt sichtbar und antippbar
     expect(html).toContain('data-node="fuji"')
     expect(html).toContain('START')
     expect(html).toContain('data-world-progress=')
@@ -45,7 +46,7 @@ describe('JourneyMap', () => {
     const all = collapsibleWorlds(PATH, stationStates(PATH, c20), c20)
     const html = render(c20, { expanded: all })
     expect(html).not.toContain('data-world-collapsed=')
-    expect(html).toContain('data-node="c3"')
+    expect(html).toContain('data-node="c8"')
     expect(html).toContain('data-talk-node="t-d1"')
     expect(html).toContain('OPTIONAL')
     expect(html).toContain('談')
@@ -70,7 +71,7 @@ describe('GoalSheet', () => {
   it('erreicht (c20): Welten, Kapitel mit Sternen, Szenen, Sätze', () => {
     const html = renderToString(<GoalSheet node={goal} path={PATH} progress={c20} onClose={() => {}} />).replace(/<!-- -->/g, '')
     expect(html).toContain('Geschafft!')
-    expect(html).toContain('ひらがな・一')
+    expect(html).toContain('Ausflug zum Fuji')
     expect(html).toContain('KAPITEL')
     expect(html).toContain('Ankunft in Japan')
     expect(html).toContain('SZENEN GEMEISTERT')

@@ -31,6 +31,14 @@ describe('goalRecap', () => {
     expect(r.chapters.map(c => c.id)).toEqual(['c7'])
     expect(r.reached).toBe(true)
   })
+  it('erreicht: Etappen ohne erlebtes Kapitel und ohne Szene fehlen, die eigene bleibt', () => {
+    const p2 = [{ world: 'A' }, { type: 'chapter', id: 'c1' }, { world: 'B' }, { type: 'kana', id: 'k1' }, { type: 'chapter', id: 'c7' },
+      { world: 'C' }, { type: 'chapter', id: 'c6' }, { type: 'goal', id: 'fuji' }]
+    const p = { completedLessons: ['k1'], completedChapters: ['c1', 'c6'] }
+    expect(goalRecap(p2, 'fuji', p)).toMatchObject({ reached: true, worlds: [{ world: 'A', sub: '' }, { world: 'C', sub: '' }] })
+    // Noch gesperrt: der ganze Abschnitt als Vorschau.
+    expect(goalRecap(p2, 'fuji', { completedChapters: ['c1'] }).worlds.map(w => w.world)).toEqual(['A', 'B', 'C'])
+  })
   it('unbekanntes Ziel → null', () => {
     expect(goalRecap(path, 'nix', {})).toBe(null)
   })

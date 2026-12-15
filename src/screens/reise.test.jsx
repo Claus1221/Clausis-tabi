@@ -23,7 +23,7 @@ const render = (progress, props = {}) => renderToString(
     progress, settings: getSettings(progress), loading: false,
     awardXp: noop, completeLesson: noop, completeWordBlock: noop, completeGrammar: noop, completeChapter: noop,
     completeDialog: noop, completeTalk: noop, reviewCard: noop, scheduleNew: noop, bumpChapterStars: noop,
-    finishComeback: noop, saveQuickTest: noop, markComebackStep: noop,
+    finishComeback: noop, saveQuickTest: noop, markComebackStep: noop, saveSettings: noop,
   }}>
     <ReiseScreen onReview={() => {}} onComebackCards={() => {}} {...props} />
   </ProgressCtx.Provider>,
@@ -44,6 +44,15 @@ describe('ReiseScreen', () => {
     expect(html).not.toContain('Deine Reise 旅')
     expect(html).not.toContain('ERST ÜBEN')
     expect(html).not.toContain('Erst festigen')
+  })
+  it('Hinweis zur Neuordnung: einmalig, nur mit Fortschritt, nie neben dem Wiedereinstieg', () => {
+    const base = { ...c20, xpByDate: {} }
+    expect(render(base)).toContain('nichts ist verloren')
+    expect(render({ ...base, settings: { ...base.settings, seenReorder: 1 } })).not.toContain('data-testid="reorder-note"')
+    expect(render({ ...beginner, completedLessons: [], srs: {}, xpByDate: {} })).not.toContain('data-testid="reorder-note"')
+    const back = render({ ...c20, xpByDate: { '2020-01-01': 50 } })
+    expect(back).toContain('Schön, dass du wieder da bist')
+    expect(back).not.toContain('data-testid="reorder-note"')
   })
   it('nach einer Pause: Willkommens-Karte statt Heute-Kopf, Weiter zurückgenommen darunter', () => {
     const html = render({ ...beginner, xpByDate: { '2020-01-01': 50 } })

@@ -1,3 +1,5 @@
+import { PATH } from './path.js'
+
 // ─── Grammatik-Themen ────────────────────────────────────────────────────────
 // Jedes Thema: Glyphe, Titel, Kurzbeschreibung, Erklärungs-Abschnitte (body),
 // Beispiele (jp/kana/de + antippbare tokens) und Anwendungs-Übungen (exercises).
@@ -617,8 +619,9 @@ export const GRAMMAR = [
   },
 ]
 
-// Grammatik-Reihenfolge identisch zur Reise (Satz-Grundgerüst zuerst).
-export const GRAMMAR_ORDER = ['g2', 'g1', 'g6', 'g3', 'g4', 'g5', 'g7', 'g8', 'g9', 'g10', 'g23', 'g12', 'g13', 'g14', 'g15', 'g16', 'g17', 'g18', 'g19', 'g20', 'g11', 'g21', 'g22', 'g24', 'g25', 'g26', 'g27', 'g28', 'g29', 'g30', 'g31']
+// Grammatik-Reihenfolge = Reihenfolge der Stationen auf der Reise (aus PATH abgeleitet,
+// damit Bibliothek und Reise nie auseinanderlaufen).
+export const GRAMMAR_ORDER = PATH.filter(n => n.type === 'grammar').map(n => n.id)
 export const GRAMMAR_SEQ = GRAMMAR_ORDER.map(id => GRAMMAR.find(g => g.id === id))
 
 export const GRAMMAR_GLYPH = Object.fromEntries(GRAMMAR.map(g => [g.id, g.glyph]))

@@ -54,7 +54,7 @@ describe('Freischalten und Einplanen', () => {
     const keys = unlockedSentenceKeys({ completedDialogs: ['d1'], completedChapters: ['c3'] })
     const c3 = sentencesForStation('c3').map(s => sentenceKey(s.id))
     const d1 = sentencesForStation('d1').map(s => sentenceKey(s.id))
-    expect(keys).toEqual([...c3, ...d1])    // c3 steht im Pfad vor d1
+    expect(keys).toEqual([...d1, ...c3])    // d1 (e1) steht im Pfad vor c3 (e7)
   })
   it('alle Stationen erledigt → alle Sätze mit Station', () => {
     expect(unlockedSentenceKeys(veteran())).toHaveLength(SENTENCES.filter(s => s.station).length)

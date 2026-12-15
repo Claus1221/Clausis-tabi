@@ -8,8 +8,8 @@ import { isGrammarKey } from './grammarSrs.js'
 import { isSentenceKey, sentenceOfKey, sentencesForStation, sentenceKey } from './sentences.js'
 import { srsStageIndex } from './srs.js'
 import { chapterSrsKeys } from './chapters.js'
-import { furthestDoneIndex, nextOpenIndex, isNodeDone } from './path.js'
-import { comebackState, halved, worldsOf, freshEtappeStatus } from './comeback.js'
+import { furthestDoneIndex, nextOpenIndex } from './path.js'
+import { comebackState, halved, worldsOf, experiencedWorlds, freshEtappeStatus } from './comeback.js'
 
 // ─── Die eine Wiederholung: welche Karten heute drankommen ───────────────────
 // Reine Funktionen (kein React). Alle Wiederholen-Einstiege der App (Reise,
@@ -320,16 +320,16 @@ export function worldWordKeys(world) {
   return keys
 }
 
-// Wörter der letzten `n` Welten, in denen schon etwas erledigt ist, plus aller
+// Wörter der zuletzt erlebten `n` Welten (lib/comeback.js: experiencedWorlds), plus aller
 // Welten, die der Kurz-Test DIESER Rückkehr zum Auffrischen markiert hat (etappeStatus,
 // siehe freshEtappeStatus – ältere Markierungen ziehen nicht dauerhaft Karten ins Deck).
 export function recentWorldWordKeys(progress, { path = PATH, n = 2, today = localDate() } = {}) {
   const status = freshEtappeStatus(progress, today)
   const worlds = worldsOf(path)
-  const touched = worlds.filter(w => w.nodes.some(x => isNodeDone(x, progress)))
-  const chosen = new Set([...touched.slice(-n), ...worlds.filter(w => status[w.key] === 'auffrischen')])
+  // Map nach Schlüssel: beide Quellen bringen eigene Welt-Objekte mit.
+  const chosen = new Map([...experiencedWorlds(progress, { path }).slice(-n), ...worlds.filter(w => status[w.key] === 'auffrischen')].map(w => [w.key, w]))
   const keys = new Set()
-  for (const w of chosen) worldWordKeys(w).forEach(k => keys.add(k))
+  for (const w of chosen.values()) worldWordKeys(w).forEach(k => keys.add(k))
   return keys
 }
 
@@ -347,7 +347,7 @@ export function comebackDeck(progress, { limit = 20, stage = 'pause', now = new 
   // Wörter der letzten beiden nicht für 70 % des Decks, kommen weiter zurückliegende dazu.
   const due = new Set(rankDueCards(progress, { now, path }).map(c => c.key))
   const need = Math.ceil(limit * RECENT_SHARE)
-  const touched = worldsOf(path).filter(w => w.nodes.some(x => isNodeDone(x, progress))).length
+  const touched = experiencedWorlds(progress, { path }).length
   let words = recentWorldWordKeys(progress, { path, today })
   for (let n = 3; n <= touched && [...words].filter(k => due.has(k)).length < need; n++) {
     words = recentWorldWordKeys(progress, { path, n, today })

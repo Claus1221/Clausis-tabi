@@ -81,10 +81,13 @@ export const isRequiredStation = isRequired
 // 'current'-Szene). Sie dürfen den Stand nicht verschieben, sonst würden Pflicht-
 // Stationen dazwischen still 'open' und der Pfad ließe sich überspringen.
 const OFF_PATH_TYPES = new Set(['dialog', 'talk'])
-const marksFrontier = n => isRequired(n) && !OFF_PATH_TYPES.has(n.type)
+// Ebenso wenig Stationen mit anchor: false (data/path.js: NO_ANCHOR): Sie lagen vor der
+// Neuordnung früher im Pfad; wer sie damals erledigt hat, ist an den Etappen, die jetzt
+// davor stehen, noch nicht vorbei.
+const marksFrontier = n => isRequired(n) && n.anchor !== false && !OFF_PATH_TYPES.has(n.type)
 
 // Stand: Index der am weitesten hinten liegenden erledigten Pflicht-Station, die nur
-// über die Reise abgeschlossen werden kann (siehe OFF_PATH_TYPES), sonst -1.
+// über die Reise abgeschlossen werden kann (siehe OFF_PATH_TYPES, anchor), sonst -1.
 export function furthestDoneIndex(path, progress) {
   for (let i = path.length - 1; i >= 0; i--) {
     if (marksFrontier(path[i]) && isNodeDone(path[i], progress)) return i
@@ -106,16 +109,34 @@ export function nextOpenIndex(path, progress) {
   return path.length
 }
 
-// ─── Nachholbare Stationen (catchUp: true) ───────────────────────────────────
-// Eine Station, die nachträglich VOR den Stand vieler Lernender eingefügt wurde (z. B.
-// hx1 „Kleine Zeichen & Striche“). Für Neue ist sie eine ganz normale Pflicht-Station
-// (kann 'current' werden). Wer schon an ihr vorbei ist (Stand dahinter), dem wird sie
-// erlassen: Sie bleibt 'open' und spielbar, zählt aber weder gegen das Ziel noch gegen
-// Welt-Stempel und Stations-Zähler – sonst verlöre ein Bestandsnutzer Gipfel und
-// Stempel, die er schon hatte. Ist sie erledigt, zählt sie ganz normal mit.
+// Erledigte Stationen in der Reihenfolge, in der sie (vermutlich) erlebt wurden – für „zuletzt
+// erlebt“ im Wiedereinstieg. Meist die Pfad-Reihenfolge. Ausnahme: Stationen mit
+// anchor: false, die hinter einer noch offenen Station erledigt sind, stammen aus der alten
+// Ordnung (Fuji lag vor Tokyo); sie rücken vor die erste verankerte Station, die damals auf
+// sie folgte (c7). Ist die noch nicht erledigt, bleiben sie das Letzte.
+export function experiencedOrder(path, progress) {
+  const firstLate = path.findIndex(n => n.anchor === false)
+  const at = firstLate < 0 ? -1 : path.findIndex((n, i) => i > firstLate && marksFrontier(n) && isNodeDone(n, progress))
+  const before = [], moved = [], after = []
+  let gap = false
+  path.forEach((n, i) => {
+    if (!isNodeDone(n, progress)) { if (at >= 0 && i > at && isRequired(n)) gap = true; return }
+    if (at < 0 || i < at) before.push(n)
+    else (gap && n.anchor === false ? moved : after).push(n)
+  })
+  return [...before, ...moved, ...after]
+}
+
+// ─── Nachholbare Stationen ───────────────────────────────────────────────────
+// Jede unerledigte Pflicht-Station VOR dem Stand ist nachholbar: Sie liegt dort nur,
+// weil sie nachträglich eingefügt (hx1) oder beim Umordnen nach vorn gezogen wurde
+// (Stufe 10: g11, g26, g27 …) – wer der Reihe nach spielt, lässt keine Lücke. Sie ist
+// 'open' („NEU“) und spielbar, wird aber erlassen: Sie zählt weder gegen das Ziel noch
+// gegen Etappen-Stempel und Stations-Zähler – sonst verlöre ein Bestandsnutzer Gipfel
+// und Stempel, die er schon hatte. Ist sie erledigt, zählt sie ganz normal mit.
 export function isWaivedNode(path, i, progress, frontier = furthestDoneIndex(path, progress)) {
   const n = path[i]
-  return !!n?.catchUp && isRequired(n) && i < frontier && !isNodeDone(n, progress)
+  return isRequired(n) && i < frontier && !isNodeDone(n, progress)
 }
 
 // Pflicht-Stationen gezählt (ohne erlassene, siehe isWaivedNode), optional nur die vor
@@ -131,6 +152,26 @@ export function requiredTally(path, progress, { end = path.length } = {}) {
   return { done, total }
 }
 
+// Ziel an Index i erreicht? Alle Pflicht-Stationen SEINER Etappe davor sind erledigt oder
+// erlassen. Wer der Reihe nach spielt, hat dann auch alles davor; die Etappe allein zählt,
+// damit ein Gipfel aus der alten Ordnung (Fuji lag vor Tokyo) erreicht bleibt, obwohl
+// jetzt noch offene Etappen davor liegen.
+export function goalReached(path, i, progress, frontier = furthestDoneIndex(path, progress)) {
+  for (let j = i - 1; j >= 0 && !path[j].world; j--) {
+    if (isRequired(path[j]) && !isNodeDone(path[j], progress) && !isWaivedNode(path, j, progress, frontier)) return false
+  }
+  return true
+}
+
+// Stand des Abzeichens „Ziel erreicht“: Pflicht-Stationen bis zum Ziel; ist es erreicht,
+// gilt es als voll, auch wenn davor noch Etappen offen sind. → { done, total }
+export function goalTally(path, goalId, progress) {
+  const i = path.findIndex(n => n.type === 'goal' && n.id === goalId)
+  if (i < 0) return { done: 0, total: 0 }
+  const t = requiredTally(path, progress, { end: i })
+  return goalReached(path, i, progress) ? { done: t.total, total: t.total } : t
+}
+
 // Zustand je Pfad-Eintrag (gleich lang wie path; Überschriften → null):
 //  'done'    erledigt – immer, egal wo die Station steht (wiederholbar)
 //  'current' die eine empfohlene nächste Station (nextOpenIndex)
@@ -140,15 +181,15 @@ export function requiredTally(path, progress, { end = path.length } = {}) {
 //  'waived'  Etappen-Check ('check'), an dem der Lernende schon vorbei ist: gilt als
 //            erlassen, wird nur angeboten („Stempel abholen") und nie gespeichert.
 //  'locked'  noch nicht dran
-// Das Ziel ('goal') ist 'done', sobald alle Pflicht-Stationen VOR ihm erledigt (oder
-// erlassen, siehe isWaivedNode) sind, sonst 'locked' – unabhängig davon, was nach ihm kommt.
+// Das Ziel ('goal') ist 'done', sobald seine Etappe geschafft ist (goalReached), sonst
+// 'locked' – unabhängig davon, was nach ihm kommt.
 export function stationStates(path, progress) {
   const frontier = furthestDoneIndex(path, progress)
   const current = nextOpenIndex(path, progress)
   return path.map((n, i) => {
     if (!isStation(n)) return null
     if (n.type === 'goal') {
-      return path.slice(0, i).every((m, j) => !isRequired(m) || isNodeDone(m, progress) || isWaivedNode(path, j, progress, frontier)) ? 'done' : 'locked'
+      return goalReached(path, i, progress, frontier) ? 'done' : 'locked'
     }
     if (isNodeDone(n, progress)) return 'done'
     if (n.optional) return 'open'
@@ -302,7 +343,7 @@ export function goalStars(path, starsOf) {
   return out
 }
 
-// Fortschritt je Welt bzw. Etappe: { world, sub, theme, start (Index der Überschrift),
+// Fortschritt je Welt bzw. Etappe: { world, sub, theme, etappe, start (Index der Überschrift),
 // done, total (Pflicht-Stationen), stars (Schnitt der Kapitel-Sterne > 0, eine
 // Nachkommastelle, oder null) }. Optionale Stationen und das Ziel zählen nicht mit.
 export function etappeProgress(path, progress, starsOf = () => 0) {
@@ -317,7 +358,7 @@ export function etappeProgress(path, progress, starsOf = () => 0) {
   path.forEach((n, i) => {
     if (n.world) {
       close()
-      cur = { world: n.world, sub: n.sub, theme: n.theme || DEFAULT_THEME, start: i, done: 0, total: 0 }
+      cur = { world: n.world, sub: n.sub, theme: n.theme || DEFAULT_THEME, etappe: n.etappe, start: i, done: 0, total: 0 }
       starVals = []
       return
     }

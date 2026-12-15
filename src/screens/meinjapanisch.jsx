@@ -16,7 +16,7 @@ import { periodBuckets, weekSummary } from '../lib/progress.js'
 import { chapterSrsKeys } from '../lib/chapters.js'
 import { learnedItems } from '../lib/learned.js'
 import { isGrammarKey } from '../lib/grammarSrs.js'
-import { requiredTally } from '../lib/path.js'
+import { requiredTally, goalTally } from '../lib/path.js'
 import { sceneTalksDone, isGrammarTalkId } from '../lib/talk.js'
 import { learningStats, markPauseWeeks } from '../lib/stats.js'
 import { effectiveGoal } from '../lib/comeback.js'
@@ -90,10 +90,10 @@ const STATUS_STYLE = {
   gestempelt: { label: '印 gestempelt', color: C.matcha },
   unterwegs: { label: 'unterwegs', color: C.indigo },
 }
-// Kompakt: Gestempelte Welten ohne Auffrisch-Bedarf stehen eingeklappt als eine Zeile,
+// Kompakt: Gestempelte Etappen ohne Auffrisch-Bedarf stehen eingeklappt als eine Zeile,
 // sonst schöbe die Liste bei fortgeschrittenem Stand Satzbuch & Co. weit nach unten.
 // Sichtbar bleiben, was gerade läuft oder aufgefrischt werden sollte, und die zuletzt
-// gestempelte Welt.
+// gestempelte Etappe.
 function CanDo({ progress }) {
   const all = canDoList(progress)
   const [showAll, setShowAll] = useState(false)
@@ -107,11 +107,18 @@ function CanDo({ progress }) {
         <p style={{ fontSize: 13, color: C.textMuted, margin: '0 0 8px' }}>Noch nichts – deine erste Station wartet auf der Reise 旅.</p>
       ) : list.map(w => {
         const st = STATUS_STYLE[w.status]
+        // Kann-Satz als Aussage nur mit Stempel; unterwegs ist er das Ziel der Etappe.
+        const can = w.status === 'gestempelt' && w.canDo
         return (
           <div key={w.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: `1px solid ${C.washiDark}66` }}>
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontFamily: JP, fontSize: 14, color: C.sumi }}>{w.world}</span>
-              <span style={{ display: 'block', fontSize: 11, color: C.textMuted }}>{w.sub} · {w.done}/{w.total}</span>
+              <span style={{ display: 'block', fontSize: 14, color: C.sumi, lineHeight: 1.4 }}>{can || w.sub}</span>
+              {!can && w.canDo && <span style={{ display: 'block', fontSize: 12, color: C.textMuted, lineHeight: 1.4 }}>Ziel: {w.canDo}</span>}
+              {can && w.canDoJp && (
+                <button onClick={() => speak(w.canDoSay)} aria-label={`Anhören: ${w.canDoJp}`}
+                  style={{ display: 'block', background: 'none', border: 'none', padding: '4px 0', fontFamily: JP, fontSize: 14, color: C.indigo, cursor: 'pointer', textAlign: 'left' }}>{w.canDoJp} 🔊</button>
+              )}
+              <span style={{ display: 'block', fontSize: 11, color: C.textMuted }}><span style={{ fontFamily: JP }}>{w.world}</span> · {can ? `${w.sub} · ` : ''}{w.done}/{w.total}</span>
             </span>
             {w.refresh && (
               <span style={{ fontSize: 11, fontWeight: 700, color: C.shu, background: `${C.shu}12`, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>auffrischen</span>
@@ -123,7 +130,7 @@ function CanDo({ progress }) {
       {quiet.length > 1 && (
         <button onClick={() => setShowAll(v => !v)}
           style={{ width: '100%', background: 'none', border: 'none', borderTop: `1px solid ${C.washiDark}66`, padding: '8px 0 4px', fontSize: 12, fontWeight: 600, color: C.indigo, cursor: 'pointer', textAlign: 'left' }}>
-          {showAll ? '▾ Weniger zeigen' : `▸ ${quiet.length - 1} weitere ${quiet.length - 1 === 1 ? 'Welt' : 'Welten'} gestempelt – alle zeigen`}
+          {showAll ? '▾ Weniger zeigen' : `▸ ${quiet.length - 1} weitere ${quiet.length - 1 === 1 ? 'Etappe' : 'Etappen'} gestempelt – alle zeigen`}
         </button>
       )}
     </Card>
@@ -510,11 +517,10 @@ function Statistik({ progress }) {
   const grammarTalksDone = (progress.completedTalks || []).filter(isGrammarTalkId).length
   const talksTotal = TALKS.length
   const fiveStar = Object.values(progress.chapterStars || {}).filter(v => v >= 5).length
-  const goalPos = PATH.findIndex(n => n.type === 'goal')
   // Nur Pflicht-Stationen (optionale Talk-Knoten zählen nicht zum Gipfel/zur Reise).
-  // Nachgeholte Stationen (catchUp, z. B. hx1) zählen für Bestandsnutzer erst, wenn
-  // sie erledigt sind (lib/path.js: requiredTally) – kein Abzeichen geht verloren.
-  const { done: preGoalDone, total: preGoalTotal } = requiredTally(PATH, progress, { end: goalPos })
+  // Nachholbare Stationen (vor dem Stand, z. B. hx1) zählen erst, wenn sie erledigt sind,
+  // und ein erreichter Gipfel bleibt erreicht (lib/path.js: requiredTally, goalTally).
+  const { done: preGoalDone, total: preGoalTotal } = goalTally(PATH, 'fuji', progress)
   const { done: nodesDone, total: nodesTotal } = requiredTally(PATH, progress)
 
   const badges = [
@@ -533,7 +539,7 @@ function Statistik({ progress }) {
     { icon: '📐', label: 'Grammatik-Kenner', sub: 'Alle Grammatik-Themen verstanden', now: grammarDone, goal: GRAMMAR.length },
     { icon: '🎓', label: 'Fest im Kopf', sub: 'Erste Vokabel „Gemeistert"', now: Math.min(stageCounts[4].n, 1), goal: 1 },
     { icon: '⭐', label: 'Sternenhimmel', sub: 'Drei Kapitel mit 5 Sternen', now: Math.min(fiveStar, 3), goal: 3 },
-    { icon: '🗻', label: 'Gipfel erreicht', sub: 'Alle Stationen bis zum Fuji', now: preGoalDone, goal: preGoalTotal },
+    { icon: '🗻', label: 'Gipfel erreicht', sub: 'Den Ausflug zum Fuji geschafft', now: preGoalDone, goal: preGoalTotal },
     { icon: '📖', label: 'Geschichte komplett', sub: 'Alle Kapitel erlebt', now: chaptersDone, goal: CHAPTERS.length },
     { icon: '🏆', label: 'Level 5', sub: '5000 XP gesammelt', now: Math.min(stats.level, 5), goal: 5 },
     { icon: '🏯', label: 'Reise vollendet', sub: 'Jede Station der Reise gemeistert', now: nodesDone, goal: nodesTotal },

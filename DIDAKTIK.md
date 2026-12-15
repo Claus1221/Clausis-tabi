@@ -10,13 +10,18 @@
 ## 1. Leitidee: EIN roter Faden
 
 Alle Inhaltstypen (Kana, Wörter, Grammatik, Story-Kapitel, Gespräche) hängen an
-**einem** linearen Reisepfad (`data/path.js` → 18 „Welten" von ひらがな・一 bis
-さよなら). Vorbilder aus der Recherche: Duolingos linearer Pfad (Wahlfreiheit
+**einem** linearen Reisepfad (`data/path.js` → zehn Etappen von 成田 „Ankommen“ bis
+空港 „Abschied“). Vorbilder aus der Recherche: Duolingos linearer Pfad (Wahlfreiheit
 überfordert Anfänger), WaniKanis Mastery-Gating, SRS „in den Pfad eingebacken".
 Bewusst **keine** Leaderboards und kein Streak-Druck — Solo-Lerner.
 
-Reihenfolge: Schrift zuerst (Hiragana → Katakana), dann Satz-Grundgerüst,
-danach Vokabeln/Grammatik/Kapitel/Dialoge eng verzahnt. Die alten Tabs
+Reihenfolge (seit Umbau Stufe 10): Jede Etappe ist eine Alltagssituation mit einem
+Kann-Satz (`data/stages.js`, sichtbar in Mein Japanisch). Schrift ist kein Vorkurs
+mehr, sondern Trittstein zwischen den Inhalten (Hiragana in e1/e2, Katakana von e3
+bis e7). Grammatik kommt höchstens zweimal am Stück und immer vor dem Kapitel oder
+der Szene, die sie braucht – 〜たい vor dem Restaurant, あります vor dem Konbini,
+〜てください schon unterwegs. Der Fuji (c3–c6) ist ein Ausflug nach den
+Tokyo-Etappen (e7) statt eines Ziels mitten im Pfad. Die alten Tabs
 (Bibliothek, Üben) bleiben als freier Zweitzugang ohne Gating.
 
 ## 2. Mechaniken im Einzelnen
@@ -25,8 +30,10 @@ danach Vokabeln/Grammatik/Kapitel/Dialoge eng verzahnt. Die alten Tabs
 - **Pfad:** sequenziell — die erste nicht erledigte Station HINTER dem bisher
   am weitesten erledigten Knoten ist `current`, alles dahinter gesperrt
   (`lib/path.js: stationStates`). Unerledigte Stationen VOR diesem Stand (etwa
-  nach einer Umsortierung neu eingefügt) sind `open`: nachholbar, sie werfen
-  niemanden zurück und sperren nichts. Optionale Stationen blockieren nie.
+  nach einer Umsortierung neu eingefügt) sind `open`: nachholbar und freiwillig, sie
+  werfen niemanden zurück, sperren nichts und kosten weder Ziel noch Stempel noch
+  Zähler (`isWaivedNode`). Der Heute-Kopf empfiehlt sie nicht, solange es am Stand
+  weitergeht. Optionale Stationen blockieren nie.
   Szenen und Talks zählen nicht zum Stand, weil sie auch im Üben-Tab
   (会話の道) abschließbar sind; sonst ließe sich der Pfad dort überspringen.
 - **Tagesregel statt Kapitel-Bremse** (`lib/today.js: nextAction`, seit Umbau
@@ -219,8 +226,8 @@ nochmal ansehen".
 
 
 ### Grammatik-Umfang
-31 Themen von は und です bis zur Wörterbuchform. Die letzten acht (eigene
-Pfad-Welt 会話の力 kurz vor dem Abschied) zielen bewusst auf das, was ein
+31 Themen von は und です bis zur Wörterbuchform. Acht davon (früher eine eigene
+Pfad-Welt 会話の力 kurz vor dem Abschied, jetzt auf e3–e10 verteilt) zielen bewusst auf das, was ein
 Gespräch braucht und was bis dahin ganz fehlte: あります/います („es gibt" –
 der häufigste Reisesatz überhaupt), 〜たいです („ich möchte"), 〜てもいいですか
 („darf ich?"), 〜てはいけません (Verbote auf Schildern – die muss man LESEN
@@ -229,8 +236,8 @@ Wörterbuchform und 〜ことができます („können"). Jedes Thema hat mind
 Übungen, damit die Wiederholungskarte variieren kann.
 
 ### Story als Träger (Kapitel)
-28 Kapitel erzählen eine durchgehende Reise (Ankunft → Fuji → Tokyo →
-Freundin Yuki → Abschied). Jedes Kapitel: Erzählbeats (`story`, antippbare
+28 Kapitel erzählen eine durchgehende Reise (Ankunft → Tokyo → Ausflug
+zum Fuji → Freundin Yuki → Abschied). Jedes Kapitel: Erzählbeats (`story`, antippbare
 Sätze) + Wort-Einführungen (`intro`: Bild, Schrift, Lesung, Audio,
 Kanji-Herkunft) + Abruf-Übungen (nur mit bereits eingeführtem Stoff —
 geprüft durch `scripts/audit-examples.mjs`). Kapitel-Vokabeln werden
@@ -335,8 +342,6 @@ Zutun verschoben.
 
 ## 5. Offene didaktische Beobachtungen
 
-- `GRAMMAR_ORDER` (Bibliothek-Sortierung) und die reale Pfad-Reihenfolge
-  divergieren bei g23 (Zähleinheiten) — s. TODO.md.
 - Phrasen (50 Überlebensphrasen): Die vollständigen Sätze darunter sind seit Stufe 7
   Satzkarten (einer thematisch passenden Szene zugeordnet); Ein-Wort-Floskeln und
   Platzhalter-Sätze (○○, „みぎ / ひだり“) bleiben reine Bibliothek. `phrases.js` geht

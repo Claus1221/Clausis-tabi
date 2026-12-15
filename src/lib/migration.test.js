@@ -1,11 +1,16 @@
 import { describe, it, expect } from 'vitest'
 import { PATH } from '../data/path.js'
-import { stationStates, nextOpenIndex, furthestDoneIndex, isNodeDone } from './path.js'
-import { buildReviewDeck, rankDueCards, dailyLimit, dailySizeOf, MAX_KANA } from './reviewPlan.js'
+import { stationStates, nextOpenIndex, furthestDoneIndex, isNodeDone, isRequiredStation, requiredTally, goalTally, etappeProgress } from './path.js'
+import { goalRecap } from './goalRecap.js'
+import { nextAction } from './today.js'
+import { recapBeats, buildQuickTest, seededRandom, worldsOf } from './comeback.js'
+import { showReorderNote, REORDER_SINCE, REORDER_VERSION } from './reorder.js'
+import { recentWorldWordKeys, worldWordKeys, buildReviewDeck, rankDueCards, dailyLimit, dailySizeOf, MAX_KANA } from './reviewPlan.js'
 import { getSettings } from '../useProgress.js'
 import beginner from '../../test/fixtures/progress-beginner.json'
 import c20 from '../../test/fixtures/progress-c20.json'
 import legacy from '../../test/fixtures/progress-legacy.json'
+import OLD_ORDER from '../../test/fixtures/path-order-before-stages.json'
 
 // Absicherung des Umbaus: Bestehende Fortschritts-Dokumente (Firestore users/{uid})
 // müssen mit jedem neuen PATH weiter funktionieren – nichts Erledigtes wird gesperrt,
@@ -17,7 +22,17 @@ import legacy from '../../test/fixtures/progress-legacy.json'
 //  legacy   – Altbestand-Muster: bis c15 gespielt, aber mit Lücken (wb10, d6, d7, g29),
 //             wie sie entstehen, wenn Stationen nachträglich VOR den Stand eingefügt werden;
 //             dazu Altfelder wie settings.standardReview, extraPhrases, srs mit g:-Schlüssel.
-const PROFILES = { beginner, c20, legacy }
+//  mitte    – mitten im alten Pfad: alles bis c6/fuji erledigt, c7 noch nicht (synthetisch aus
+//             OLD_ORDER = Reihenfolge vor Stufe 10, ohne das später eingefügte hx1)
+const DONE_IN = { h: 'completedLessons', k: 'completedLessons', w: 'completedWordBlocks', g: 'completedGrammar', c: 'completedChapters', d: 'completedDialogs' }
+function oldPrefix(n, extra = {}) {
+  const p = { completedLessons: [], completedWordBlocks: [], completedGrammar: [], completedChapters: [], completedDialogs: [], completedTalks: [], srs: {}, ...extra }
+  for (const id of OLD_ORDER.slice(0, n)) if (id !== 'fuji') p[DONE_IN[id[0]]].push(id)
+  return p
+}
+const mitte = oldPrefix(OLD_ORDER.indexOf('c7'))
+mitte.completedLessons = mitte.completedLessons.filter(id => id !== 'hx1')
+const PROFILES = { beginner, c20, legacy, mitte }
 
 // Felder → Stationstyp, wie lib/path.js sie abfragt.
 const FIELDS = {
@@ -25,10 +40,8 @@ const FIELDS = {
   completedChapters: 'chapter', completedDialogs: 'dialog',
 }
 
-// Ein möglicher künftiger Pfad: g11 rückt weit nach vorn (wie in der Etappen-Ordnung),
-// und eine neue Station wird vor c1 eingefügt. So lässt sich die Zustandsregel schon
-// jetzt gegen eine Umordnung prüfen.
-// (hx1 steht seit Stufe 8 wirklich vor c1 – hier wird es dafür einmal herausgenommen.)
+// Noch eine Umordnung, um die Zustandsregel unabhängig vom heutigen Pfad zu prüfen: g11
+// rückt hinter g7, hx1 wird herausgenommen und neu vor c1 eingefügt.
 function reordered() {
   const p = PATH.filter(n => n.id !== 'g11' && n.id !== 'hx1')
   const at7 = p.findIndex(n => n.id === 'g7')
@@ -112,10 +125,10 @@ describe('konkrete Erwartungen', () => {
   // Optionale Stationen (Talk-Knoten, seit Stufe 6) sind immer 'open', solange sie nicht
   // erledigt sind – „nichts offen“ meint die Pflicht-Stationen.
   const openRequired = s => PATH.filter((n, i) => s[i] === 'open' && !n.optional).map(n => n.id)
-  it('Stand c20: c21 ist die nächste Station, offen davor nur die neue Nachhol-Station hx1', () => {
+  it('Stand c20: c21 ist die nächste Station, nachholbar sind nur hx1 und die vorgezogenen g11, g26, g27', () => {
     const s = stationStates(PATH, c20)
     expect(s[idx('c21')]).toBe('current')
-    expect(openRequired(s)).toEqual(['hx1'])
+    expect(openRequired(s)).toEqual(['hx1', 'g11', 'g26', 'g27'])
   })
   it('Altbestand: weiter nach c15 (d8), die Lücken bleiben nachholbar', () => {
     const s = stationStates(PATH, legacy)
@@ -152,11 +165,11 @@ describe('Szenen aus dem Üben-Tab verschieben den Stand nicht', () => {
     expect(s[idx('d7')]).toBe('current')
     expect(s[idx('c11')]).toBe('locked')
   })
-  it('bis d8 gespielt, d9 im Üben: g12 bleibt current, nichts dazwischen wird frei', () => {
+  it('bis d8 gespielt, d9 im Üben: k9 bleibt current, nichts dazwischen wird frei', () => {
     const p = playedUntil('d8', { inclusive: true, extra: [{ type: 'dialog', id: 'd9' }] })
     const s = stationStates(PATH, p)
     expect(s[idx('d9')]).toBe('done')
-    expect(s[idx('g12')]).toBe('current')
+    expect(s[idx('k9')]).toBe('current')
     expect(s[idx('c17')]).toBe('locked')
     expect(PATH.filter((n, i) => s[i] === 'open' && !n.optional)).toEqual([])
   })
@@ -199,7 +212,7 @@ describe('Talk-Knoten (Stufe 6) und bestehender Fortschritt', () => {
 })
 
 // Stufe 8: hx1 („Kleine Zeichen & Striche“) neu nach h3 vor c1. Für Bestandsnutzer
-// nachholbar ('open'), current springt nicht zurück, Ziel und Stempel bleiben (catchUp).
+// nachholbar ('open'), current springt nicht zurück, Ziel und Stempel bleiben.
 describe('hx1 (Stufe 8) und bestehender Fortschritt', () => {
   const idx = id => PATH.findIndex(n => n.id === id)
   const withoutHx = PATH.filter(n => n.id !== 'hx1')
@@ -247,5 +260,127 @@ describe('hx1 (Stufe 8) und bestehender Fortschritt', () => {
     const s = stationStates(PATH, p)
     expect(s[idx('hx1')]).toBe('done')
     expect(s[idx('c21')]).toBe('current')
+  })
+})
+
+// Stufe 10: die Reise ist nach zehn Etappen geordnet. Bestandsnutzer verlieren nichts.
+describe('Neuordnung in Etappen (Stufe 10)', () => {
+  const idx = id => PATH.findIndex(n => n.id === id)
+  const curId = p => PATH[nextOpenIndex(PATH, p)]?.id ?? null
+  const openRequired = p => { const s = stationStates(PATH, p); return PATH.filter((n, i) => s[i] === 'open' && !n.optional).map(n => n.id) }
+  const doneCount = p => PATH.filter(n => isRequiredStation(n) && isNodeDone(n, p)).length
+
+  it('nächste Station je Profil wie vor der Neuordnung', () => {
+    expect(curId(beginner)).toBe('h3')
+    expect(curId(c20)).toBe('c21')
+    expect(curId(legacy)).toBe('d8')
+    expect(curId(mitte)).toBe('c7')
+  })
+  it('nachholbare Stationen je Profil', () => {
+    expect(openRequired(beginner)).toEqual([])
+    expect(openRequired(c20)).toEqual(['hx1', 'g11', 'g26', 'g27'])
+    expect(openRequired(legacy)).toEqual(['hx1', 'd7', 'd6', 'g11', 'g29', 'g26', 'g27', 'wb10'])
+    expect(openRequired(mitte)).toEqual(['hx1'])
+  })
+  it('Gipfel, Rückschau und Abzeichen bleiben erreicht', () => {
+    for (const p of [c20, legacy, mitte]) {
+      expect(stationStates(PATH, p)[idx('fuji')]).toBe('done')
+      const g = goalTally(PATH, 'fuji', p)
+      expect(g.done).toBe(g.total)
+      expect(goalRecap(PATH, 'fuji', p)).toMatchObject({ reached: true, missing: [] })
+    }
+    expect(stationStates(PATH, beginner)[idx('fuji')]).toBe('locked')
+  })
+  it('Etappen-Stempel: alles vor dem Stand ist gestempelt', () => {
+    const stamped = p => etappeProgress(PATH, p).filter(e => e.total && e.done === e.total).map(e => e.etappe)
+    expect(stamped(c20)).toEqual(['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'])
+    expect(stamped(mitte)).toEqual(['e1', 'e7'])
+  })
+  it('„Reise vollendet“ bleibt, auch wenn hx1 nie gespielt wurde', () => {
+    const p = oldPrefix(OLD_ORDER.length)
+    p.completedLessons = p.completedLessons.filter(id => id !== 'hx1')
+    const t = requiredTally(PATH, p)
+    expect(t.done).toBe(t.total)
+  })
+  it('für JEDEN Stand im alten Pfad: nichts gesperrt, Haupterzählung nicht übersprungen, Ziel bleibt', () => {
+    for (let n = 1; n <= OLD_ORDER.length; n++) {
+      const p = oldPrefix(n), at = OLD_ORDER[n - 1]
+      const s = stationStates(PATH, p)
+      PATH.forEach((x, i) => { if (x.type && x.type !== 'goal' && isNodeDone(x, p)) expect(s[i], `${at}: ${x.id}`).toBe('done') })
+      const cur = nextOpenIndex(PATH, p)
+      expect(s.filter(x => x === 'current').length, at).toBe(n === OLD_ORDER.length ? 0 : 1)
+      // Vor current liegt kein ungespieltes Kapitel.
+      const skipped = PATH.slice(0, cur).filter(x => x.type === 'chapter' && !isNodeDone(x, p)).map(x => x.id)
+      expect(skipped, at).toEqual([])
+      if (n > OLD_ORDER.indexOf('fuji')) expect(s[idx('fuji')], at).toBe('done')
+      const t = requiredTally(PATH, p)
+      expect(t.done, at).toBe(doneCount(p))
+    }
+  })
+  it('für jeden alten Stand vor Tokyo: bis current fehlt nichts (außer hx1) – auch keine Basis-Grammatik', () => {
+    for (let n = 1; n <= OLD_ORDER.indexOf('c7'); n++) {
+      const p = oldPrefix(n)
+      const missing = PATH.slice(0, nextOpenIndex(PATH, p)).filter(x => isRequiredStation(x) && !isNodeDone(x, p) && x.id !== 'hx1').map(x => x.id)
+      expect(missing, OLD_ORDER[n - 1]).toEqual([])
+    }
+    expect(curId(oldPrefix(OLD_ORDER.indexOf('g2')))).toBe('g2') // Stand h10
+    expect(curId(oldPrefix(OLD_ORDER.indexOf('d1')))).toBe('g8') // Stand c3
+  })
+  it('Wiedereinstieg: „zuletzt erlebt“ ist das letzte Kapitel der alten Ordnung, nicht der Fuji', () => {
+    const until = id => oldPrefix(OLD_ORDER.indexOf(id) + 1)
+    const last = p => recapBeats(p).at(-1).chapterId
+    for (const id of OLD_ORDER.filter(x => /^c\d/.test(x))) expect(last(until(id)), id).toBe(id)
+    expect(last(legacy)).toBe('c15')
+    expect(last(mitte)).toBe('c6')
+    const testWorlds = p => [...new Set(buildQuickTest(p, { rng: seededRandom(3) }).map(t => t.worldKey))]
+    expect(testWorlds(legacy)).toEqual(['e4', 'e5', 'e6'])
+    expect(testWorlds(until('c8'))).toEqual(['e7', 'e2', 'e3'])
+    const words = keys => worldsOf().filter(w => keys.includes(w.key)).flatMap(w => [...worldWordKeys(w)])
+    expect([...recentWorldWordKeys(until('c8'))].sort()).toEqual([...new Set(words(['e2', 'e3']))].sort())
+  })
+  it('wer nach der neuen Ordnung spielt, behält den Ausflug als zuletzt erlebt', () => {
+    const p = oldPrefix(0)
+    for (const n of PATH.filter(isRequiredStation)) {
+      p[DONE_IN[n.id[0]]].push(n.id)
+      if (n.type === 'chapter') expect(recapBeats(p).at(-1).chapterId).toBe(n.id)
+    }
+  })
+  it('Rückschau am alten Gipfel nennt nur erlebte Etappen', () => {
+    expect(goalRecap(PATH, 'fuji', mitte).worlds.map(w => w.world)).toEqual(['成田', '新宿', '富士'])
+    expect(goalRecap(PATH, 'fuji', c20).worlds).toHaveLength(7)
+  })
+  it('der Heute-Kopf empfiehlt die Station am Stand, nie eine nachholbare', () => {
+    for (const p of [c20, legacy, mitte]) {
+      const a = nextAction({ ...p, srs: {} }, {}, { now: new Date(2026, 11, 20, 10, 0) })
+      const open = openRequired(p)
+      for (const b of [a.primary, a.secondary]) if (b?.node) expect(open).not.toContain(b.node.id)
+    }
+  })
+  it('wer nach der neuen Ordnung spielt, lässt keine Lücke und bekommt jede Station als current', () => {
+    const p = oldPrefix(0)
+    for (const n of PATH.filter(isRequiredStation)) {
+      expect(curId(p)).toBe(n.id)
+      expect(openRequired(p)).toEqual([])
+      p[DONE_IN[n.id[0]]].push(n.id)
+    }
+    expect(stationStates(PATH, p)[idx('fuji')]).toBe('done')
+  })
+})
+
+describe('Hinweis „Deine Reise wurde neu geordnet“', () => {
+  const normal = { pending: false, startNeeded: false }
+  const p = { ...c20, xpByDate: { '2026-11-01': 50 } }
+  it('mit Fortschritt und noch nicht gesehen: zeigen', () => {
+    expect(showReorderNote(p, {}, normal)).toBe(true)
+    expect(showReorderNote({ ...p, xpByDate: {} }, {}, normal)).toBe(true)
+  })
+  it('gesehen, ohne Fortschritt oder erst nach der Neuordnung begonnen: nicht zeigen', () => {
+    expect(showReorderNote(p, { seenReorder: REORDER_VERSION }, normal)).toBe(false)
+    expect(showReorderNote(oldPrefix(0), {}, normal)).toBe(false)
+    expect(showReorderNote({ ...p, xpByDate: { [REORDER_SINCE]: 50 } }, {}, normal)).toBe(false)
+  })
+  it('der Wiedereinstieg hat Vorrang', () => {
+    expect(showReorderNote(p, {}, { pending: true })).toBe(false)
+    expect(showReorderNote(p, {}, { pending: false, startNeeded: true })).toBe(false)
   })
 })

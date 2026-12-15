@@ -179,14 +179,14 @@ describe('nextAction – höchstens eine neue Hauptstation am Tag', () => {
     expect(a.primary.node.id).toBe('dr1')
   })
   it('Szene als nächste Station: heute schon eine Szene → keine zweite empfohlen', () => {
-    const stars = { chapterStars: { c1: 3, c2: 3, c3: 3 } }
-    const p = withSrs(doneThrough('c3', { ...stars, ...today({ scenes: 1 }) }))
+    const stars = { chapterStars: { c1: 3 } }
+    const p = withSrs(doneThrough('g8', { ...stars, ...today({ scenes: 1 }) }))
     expect(currentStation(p).id).toBe('d1')
     const a = act(p)
     expect(a.kind).toBe('rest')
     expect(a.secondary.label).toBe(`Trotzdem weiter: ${label('d1')}`)
     // ohne heutige Szene: die Szene ist dran
-    const free = act(withSrs(doneThrough('c3', stars)))
+    const free = act(withSrs(doneThrough('g8', stars)))
     expect(free.kind).toBe('next')
     expect(free.primary.node.id).toBe('d1')
   })
@@ -200,7 +200,7 @@ describe('nextAction – höchstens eine neue Hauptstation am Tag', () => {
     const kana = act(withSrs(doneThrough('h2', today({ chapters: 1, scenes: 1 }))))
     expect(kana.kind).toBe('next')
     expect(kana.primary.node.id).toBe('h3')
-    const grammar = act(withSrs(doneThrough('h10', today({ chapters: 2 }))))
+    const grammar = act(withSrs(doneThrough('c1', today({ chapters: 2 }))))
     expect(grammar.kind).toBe('next')
     expect(grammar.primary.node).toMatchObject({ type: 'grammar', id: 'g2' })
   })
@@ -344,6 +344,16 @@ describe('stationCardSummary', () => {
 })
 
 // Stufe 6: optionale Talk-Knoten ('t-dX') direkt nach den Szenen.
+describe('Nachholbare Stationen (Stufe 10) drängen sich nicht auf', () => {
+  it('Stand c20: empfohlen wird nur c21, nie eine Station vor dem Stand', () => {
+    for (const p of [withSrs(c20), withSrs(c20, { due: 20 }), withSrs({ ...c20, history: { [TODAY]: { chapters: 1 } } })]) {
+      const a = act(p)
+      expect(a.current.id).toBe('c21')
+      for (const b of [a.primary, a.secondary]) if (b?.action === 'next') expect(b.node.id).toBe('c21')
+    }
+  })
+})
+
 describe('Talk-Knoten auf der Reise', () => {
   it('ein Talk-Knoten ist keine Hauptstation (Tagesregel)', () => {
     expect(isMainStation({ type: 'talk', id: 't-d1', optional: true })).toBe(false)
@@ -353,7 +363,7 @@ describe('Talk-Knoten auf der Reise', () => {
     const p = doneThrough('d1')
     const a = act(p)
     expect(a.current?.type).not.toBe('talk')
-    expect(a.current?.id).toBe('k1')
+    expect(a.current?.id).toBe('h5')
     expect(a.primary.node?.type).not.toBe('talk')
   })
   it('nextAction empfiehlt nirgends einen Talk-Knoten als „next“', () => {
@@ -370,6 +380,6 @@ describe('Talk-Knoten auf der Reise', () => {
   })
   it('ein erledigter Talk-Knoten verschiebt den Stand nicht', () => {
     const p = doneThrough('d1', { completedTalks: ['t-d1', 't-d2'] })
-    expect(currentStation(p).id).toBe('k1')
+    expect(currentStation(p).id).toBe('h5')
   })
 })

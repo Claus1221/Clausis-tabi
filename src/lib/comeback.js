@@ -2,7 +2,7 @@ import { PATH } from '../data/path.js'
 import { CHAPTER_BY_ID } from '../data/chapters.js'
 import { DIALOGS } from '../data/dialogs.js'
 import { localDate } from '../useProgress.js'
-import { isNodeDone } from './path.js'
+import { isNodeDone, experiencedOrder } from './path.js'
 
 // ─── Wiedereinstieg nach einer Pause ─────────────────────────────────────────
 // Reine Funktionen (kein React), alle mit festem `today` ('YYYY-MM-DD') testbar.
@@ -165,9 +165,10 @@ export function comebackSceneScaffold(stage, scaffold) {
 
 // ── Inhalte für Rückblick, Szene und Kurz-Test ───────────────────────────────
 const isWorld = n => !!n && !!n.world
-// Schlüssel einer Welt bzw. Etappe für etappeStatus. Die Welt-Überschriften haben
-// (noch) keine eigene ID; Schritt 10 gibt den Etappen eine – dann zählt die.
-export const etappeKey = header => header.id || header.world
+// Schlüssel einer Etappe für etappeStatus: ihre ID aus data/stages.js (Feld etappe der
+// Überschrift). Ohne sie (Test-Pfade) der Name. Alte Einträge unter den früheren
+// Welt-Namen bleiben wirkungslos liegen – der Status gilt ohnehin nur je Rückkehr.
+export const etappeKey = header => header.etappe || header.id || header.world
 
 // Welten in Pfad-Reihenfolge mit ihren Stationen: [{ key, world, sub, start, nodes }].
 export function worldsOf(path = PATH) {
@@ -179,6 +180,17 @@ export function worldsOf(path = PATH) {
   return out
 }
 
+// Welten, in denen schon etwas erledigt ist, die zuletzt erlebte am Ende (lib/path.js:
+// experiencedOrder – der Fuji aus der alten Ordnung zählt vor Tokyo, nicht danach).
+export function experiencedWorlds(progress, { path = PATH } = {}) {
+  const pos = new Map(experiencedOrder(path, progress).map((n, i) => [n, i]))
+  return worldsOf(path)
+    .map(w => ({ w, last: Math.max(-1, ...w.nodes.map(n => pos.get(n) ?? -1)) }))
+    .filter(x => x.last >= 0)
+    .sort((a, b) => a.last - b.last)
+    .map(x => x.w)
+}
+
 // Furigana-Schreibweise '日本(にほん)に着(つ)きました。' → '日本に着きました。'
 const plainJp = s => String(s || '').replace(/\([^)]*\)/g, '')
 // Deutsche Vorgabe aus einem Satzbau-Prompt: 'Bilde: „Ich schaue in den Himmel."'
@@ -188,19 +200,20 @@ export function germanOfPrompt(prompt) {
 }
 
 // „Was bisher geschah“: die letzten drei Story-Beats der erlebten Kapitel, endend
-// mit dem am weitesten hinten liegenden abgeschlossenen Kapitel (Pfad-Reihenfolge –
+// mit dem zuletzt erlebten abgeschlossenen Kapitel (lib/path.js: experiencedOrder –
 // Abschlusszeiten werden nicht gespeichert). Hat dieses Kapitel weniger als drei
-// Beats, kommen die letzten des vorigen dazu. Erklär-Zeilen („Neu: …“) zählen nicht.
+// Beats, kommen die letzten des vorigen dazu. Erklär-Zeilen („Neu: …“,
+// „Schon bekannt: …“) zählen nicht.
 // → [{ chapterId, title, jp, tr, text }]
 export function recapBeats(progress, { path = PATH, count = 3 } = {}) {
   const beats = []
-  for (const n of path) {
-    if (n.type !== 'chapter' || !isNodeDone(n, progress)) continue
+  for (const n of experiencedOrder(path, progress)) {
+    if (n.type !== 'chapter') continue
     const c = CHAPTER_BY_ID[n.id]
     if (!c) continue
     for (const s of c.steps) {
-      // „Neu: …“-Zeilen sind Grammatik-Erklärungen, keine Handlung – im Rückblick fehl am Platz.
-      if (s.kind === 'story' && !/^Neu:/.test(s.text || '')) beats.push({ chapterId: c.id, title: c.title, jp: s.jp || null, tr: s.tr || null, text: s.text || '' })
+      // „Neu: …“- und „Schon bekannt: …“-Zeilen sind Grammatik-Erklärungen, keine Handlung – im Rückblick fehl am Platz.
+      if (s.kind === 'story' && !/^(Neu|Schon bekannt)\b/.test(s.text || '')) beats.push({ chapterId: c.id, title: c.title, jp: s.jp || null, tr: s.tr || null, text: s.text || '' })
     }
   }
   return beats.slice(-count)
@@ -269,11 +282,11 @@ export const QUICK_TEST_PER_WORLD = 4
 const KIND_CYCLE = ['listen', 'build', 'scene', 'listen']
 
 // Kurz-Test nach langer Pause: je QUICK_TEST_PER_WORLD Aufgaben aus den letzten
-// QUICK_TEST_WORLDS Welten mit erledigten Kapiteln (zusammen höchstens 12).
+// QUICK_TEST_WORLDS (zuletzt erlebten) Welten mit erledigten Kapiteln (zusammen höchstens 12).
 // → [{ id, kind, worldKey, world, chapterId, … }]; listen-Aufgaben bringen ihre drei
 // Antwortmöglichkeiten (`options`, deutsch) gleich mit.
 export function buildQuickTest(progress, { path = PATH, rng = Math.random } = {}) {
-  const worlds = worldsOf(path)
+  const worlds = experiencedWorlds(progress, { path })
     .map(w => ({ ...w, mat: worldMaterial(w, progress) }))
     .filter(w => w.mat.listen.length + w.mat.build.length + w.mat.scene.length > 0)
     .slice(-QUICK_TEST_WORLDS)

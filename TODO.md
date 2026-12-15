@@ -106,7 +106,8 @@ Backlog der noch zu programmierenden bzw. zu überarbeitenden Features.
 Kleinere Inkonsistenzen, gefunden beim vollständigen Code-Review — kein akuter
 Handlungsbedarf, aber beim nächsten Anfassen der jeweiligen Stelle mit beheben:
 
-- [ ] **g23 doppelt einsortiert** – `GRAMMAR_ORDER` (grammar.js) platziert g23
+- [x] *(Erledigt mit Umbau Stufe 10: `GRAMMAR_ORDER` leitet sich aus `PATH` ab.)*
+      **g23 doppelt einsortiert** – `GRAMMAR_ORDER` (grammar.js) platziert g23
       (Zähleinheiten) direkt nach g10, im realen `PATH` kommt es aber erst in
       Welt 東京・五. Bibliothek-Sortierung und Freischalt-Reihenfolge divergieren.
 - [ ] **`tokenGrammarId` deckt へ nicht ab** (lib/dialog.js) – die Richtungs-

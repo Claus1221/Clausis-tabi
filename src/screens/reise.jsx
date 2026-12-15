@@ -18,6 +18,7 @@ import { comebackOpenDeck, backlogKeys, strongWorldDueKeys, nodeCardKeys } from 
 import { isSentenceKey } from '../lib/sentences.js'
 import { comebackState, comebackSteps, nextComebackStep, recapBeats, lastMasteredScene, buildQuickTest, scoreQuickTest, etappeStatusPatch, refreshWorlds, quickTestDone, comebackMemoSteps, comebackSceneScaffold } from '../lib/comeback.js'
 import { nextAction, stationCardSummary } from '../lib/today.js'
+import { showReorderNote, REORDER_VERSION } from '../lib/reorder.js'
 import { talkForScene } from '../lib/talk.js'
 import { grammarKey, grammarKeys } from '../lib/grammarSrs.js'
 import { renderFuri, furiPlain } from '../lib/furigana.jsx'
@@ -33,6 +34,7 @@ import { WelcomeBack, StoryRecap, QuickTest } from '../components/reise/WelcomeB
 import { TodayBar, TodayInfo } from '../components/reise/TodayBar.jsx'
 import { StationSheet } from '../components/reise/StationSheet.jsx'
 import { GoalSheet } from '../components/reise/GoalSheet.jsx'
+import { ReorderSheet } from '../components/reise/ReorderSheet.jsx'
 import { JourneyMap } from '../components/reise/JourneyMap.jsx'
 import { LessonPlayer, BlockCourse, GrammarLesson, DialogPlay } from './players.jsx'
 import TalkPlay from './talk.jsx'
@@ -478,7 +480,7 @@ const chapterPractice = chapter => (chapter ? { chapter, title: chapter.title } 
 // Heute-Kopf; ein offenes Overlay schließt sich vorher. onConsumeInitial verbraucht sie
 // (Muster wie UebenScreen initialMode).
 export default function ReiseScreen({ onReview, onComebackCards, initialAction, onConsumeInitial }) {
-  const { progress, settings, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, bumpChapterStars, scheduleNew, finishComeback, saveQuickTest, markComebackStep } = useContext(ProgressCtx)
+  const { progress, settings, completeLesson, completeWordBlock, completeGrammar, completeChapter, completeDialog, completeTalk, bumpChapterStars, scheduleNew, saveSettings, finishComeback, saveQuickTest, markComebackStep } = useContext(ProgressCtx)
   // WICHTIG: Alle Hooks stehen VOR dem ersten frühen return (Overlays weiter unten).
   // Ein Hook dahinter ändert beim Öffnen/Schließen eines Overlays die Hook-Reihenfolge
   // → React stürzt ab (weiße Seite, vgl. ErrorBoundary.jsx).
@@ -487,6 +489,7 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
   const [sheet, setSheet] = useState(null)        // angetippte, bereits erledigte Station
   const [practice, setPractice] = useState(null)  // laufende Karten-Übung { title, keys | chapter }
   const [talk, setTalk] = useState(null)          // laufendes freies Gespräch (aus dem Heute-Kopf)
+  const [reorderSeen, setReorderSeen] = useState(false) // Hinweis zur Neuordnung weggetippt (greift auch, wenn das Speichern scheitert)
   const wrapRef = useRef(null)
   // Vom Lernenden aufgeklappte erledigte Welten (Pfad-Index der Überschrift): lokal,
   // nicht gespeichert, übersteht aber das Öffnen/Schließen von Overlays.
@@ -565,7 +568,7 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
   }, [initialAction]) // eslint-disable-line
 
   // Nur Pflicht-Stationen zählen (optionale Talk-Knoten nicht – sie blockieren nichts;
-  // erlassene Nachhol-Stationen wie hx1 erst, wenn sie erledigt sind: requiredTally).
+  // nachholbare vor dem Stand wie hx1 erst, wenn sie erledigt sind: requiredTally).
   const { done: doneCount, total: requiredTotal } = requiredTally(PATH, progress)
 
   // Ablauf-Schritte, die es für diesen Lernstand gibt, und der nächste offene.
@@ -698,6 +701,10 @@ export default function ReiseScreen({ onReview, onComebackCards, initialAction, 
             saveQuickTest(etappeStatusPatch(scores), strongWorldDueKeys(progress, strong))
             markStep('test'); setCbOverlay(null)
           }} />
+      )}
+      {/* Einmalig nach der Neuordnung in Etappen; der Wiedereinstieg hat Vorrang. */}
+      {!reorderSeen && !sheet && !cbOverlay && !showStory && showReorderNote(progress, settings, cb) && (
+        <ReorderSheet onClose={() => { setReorderSeen(true); saveSettings?.({ seenReorder: REORDER_VERSION }) }} />
       )}
       {sheet?.type === 'goal' && (
         <GoalSheet node={sheet} path={PATH} progress={progress} onClose={() => setSheet(null)} />

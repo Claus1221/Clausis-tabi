@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isNodeDone, furthestDoneIndex, nextOpenIndex, stationStates, layoutMap, goalStars, etappeProgress, isWaivedNode, requiredTally, LAYOUT, PLAYABLE_STATES, nodeSize, pathNodeMeta, collapsibleWorlds, fogStartIndex, formatStars, mapStates } from './path.js'
+import { isNodeDone, furthestDoneIndex, nextOpenIndex, stationStates, layoutMap, goalStars, etappeProgress, isWaivedNode, requiredTally, goalReached, goalTally, LAYOUT, PLAYABLE_STATES, nodeSize, pathNodeMeta, collapsibleWorlds, fogStartIndex, formatStars, mapStates } from './path.js'
 
 // Kleine, künstliche Pfade: die Regeln sollen unabhängig vom echten Inhalt gelten.
 const W1 = { world: 'Eins', sub: 'a', theme: 'country' }
@@ -52,9 +52,9 @@ describe('stationStates', () => {
   })
   it('erledigt bleibt immer done, auch hinter der aktuellen Station', () => {
     // Nur c3 (ganz hinten) erledigt: alles davor ist nachholbar, die erste Lücke current,
-    // nur das Ziel bleibt gesperrt.
+    // und weil es nachholbar ist, hält es auch das Ziel nicht gesperrt.
     const s = stationStates(P, prog([], ['c3']))
-    expect(s).toEqual([null, 'current', 'open', 'open', null, 'open', 'open', 'locked', 'done'])
+    expect(s).toEqual([null, 'current', 'open', 'open', null, 'open', 'open', 'done', 'done'])
   })
   it('nichts mehr hinter dem Stand offen, aber Lücken davor → erste Lücke wird current', () => {
     const p = prog(['h1'], ['c1', 'c2', 'c3'], ['g1'])
@@ -68,7 +68,9 @@ describe('stationStates', () => {
   })
   it('Ziel: done, sobald alles davor erledigt ist – unabhängig von Stationen danach', () => {
     expect(stationStates(P, prog(['h1', 'h2'], ['c1', 'c2'], ['g1']))[7]).toBe('done')
-    expect(stationStates(P, prog(['h1', 'h2'], ['c1', 'c2']))[7]).toBe('locked')
+    expect(stationStates(P, prog(['h1', 'h2'], ['c1'], ['g1']))[7]).toBe('locked')
+    // Eine Lücke vor dem Stand (g1) ist nachholbar und kostet das Ziel nicht.
+    expect(stationStates(P, prog(['h1', 'h2'], ['c1', 'c2']))[7]).toBe('done')
     // Ziel wird nie current und zählt nicht als „am weitesten erledigt".
     expect(stationStates(P, prog()).indexOf('current')).toBe(1)
   })
@@ -172,8 +174,9 @@ describe('etappeProgress', () => {
     const path = [...P, { type: 'talk', id: 't-d1', optional: true }]
     const e = etappeProgress(path, prog(['h1'], ['c2']), id => ({ c1: 0, c2: 3, c3: 4 })[id])
     expect(e).toEqual([
-      { world: 'Eins', sub: 'a', theme: 'country', start: 0, done: 1, total: 3, stars: null },
-      { world: 'Zwei', sub: 'b', theme: 'city', start: 4, done: 1, total: 3, stars: 3.5 },
+      // h2, c1 und g1 liegen unerledigt vor dem Stand (c2): nachholbar, zählen nicht
+      { world: 'Eins', sub: 'a', theme: 'country', start: 0, done: 1, total: 1, stars: null },
+      { world: 'Zwei', sub: 'b', theme: 'city', start: 4, done: 1, total: 2, stars: 3.5 },
     ])
   })
   it('ohne starsOf: stars null', () => {
@@ -181,10 +184,10 @@ describe('etappeProgress', () => {
   })
 })
 
-// Stufe 8: Nachhol-Stationen (catchUp, z. B. hx1) – für Bestandsnutzer erlassen.
-describe('catchUp: erlassene Nachhol-Station', () => {
+// Nachholbare Stationen (Stufe 8: hx1, seit Stufe 10 jede Lücke vor dem Stand).
+describe('nachholbare Station: erlassen', () => {
   const P2 = [
-    { world: 'A' }, { type: 'kana', id: 'h1' }, { type: 'kana', id: 'hx1', catchUp: true }, { type: 'chapter', id: 'c1' },
+    { world: 'A' }, { type: 'kana', id: 'h1' }, { type: 'kana', id: 'hx1' }, { type: 'chapter', id: 'c1' },
     { type: 'goal', id: 'fuji' }, { world: 'B' }, { type: 'chapter', id: 'c2' }, { type: 'chapter', id: 'c3' },
   ]
   const base = { completedLessons: ['h1'], completedChapters: ['c1', 'c2'] }
@@ -208,6 +211,30 @@ describe('catchUp: erlassene Nachhol-Station', () => {
     expect(s[2]).toBe('current')
     expect(s[4]).toBe('locked')
     expect(requiredTally(P2, p)).toEqual({ done: 1, total: 5 })
+  })
+})
+
+// Stufe 10: Stationen mit anchor: false (data/path.js: NO_ANCHOR) bestimmen den Stand nicht.
+describe('anchor: false – früher erledigt, jetzt weiter hinten', () => {
+  const P3 = [
+    { world: 'Stadt' }, { type: 'kana', id: 'h1' }, { type: 'chapter', id: 'c7' }, { type: 'chapter', id: 'c8' },
+    { world: 'Ausflug' }, { type: 'chapter', id: 'c6', anchor: false }, { type: 'goal', id: 'fuji' },
+    { world: 'Freunde' }, { type: 'chapter', id: 'c17' },
+  ]
+  const early = { completedLessons: ['h1'], completedChapters: ['c6'] }
+  it('Ausflug schon erledigt: die Etappen davor werden nicht übersprungen', () => {
+    expect(stationStates(P3, early)).toEqual([null, 'done', 'current', 'locked', null, 'done', 'done', null, 'locked'])
+    expect(requiredTally(P3, early)).toEqual({ done: 2, total: 5 })
+  })
+  it('das früher erreichte Ziel bleibt erreicht, sein Abzeichen voll', () => {
+    expect(goalReached(P3, 6, early)).toBe(true)
+    expect(goalTally(P3, 'fuji', early)).toEqual({ done: 4, total: 4 })
+    expect(goalTally(P3, 'fuji', { completedLessons: ['h1'] })).toEqual({ done: 1, total: 4 })
+    expect(goalTally(P3, 'gibt-es-nicht', early)).toEqual({ done: 0, total: 0 })
+  })
+  it('danach geht es hinter dem Ausflug weiter', () => {
+    const p = { ...early, completedChapters: ['c6', 'c7', 'c8'] }
+    expect(stationStates(P3, p)[8]).toBe('current')
   })
 })
 

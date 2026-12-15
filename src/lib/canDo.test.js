@@ -40,7 +40,15 @@ describe('canDoList – Kann-Liste nach Welten', () => {
   it('echter Pfad, Stand c20: die ersten Welten sind gestempelt', () => {
     const list = canDoList(c20, { today: TODAY })
     expect(list[0]).toMatchObject({ world: PATH[0].world, status: 'gestempelt' })
-    expect(list.length).toBeGreaterThan(5)
+    // e1–e7 gestempelt (trotz nachholbarer hx1, g11, g26, g27), e8 läuft; e9 und e10 fehlen.
+    expect(list.map(w => [w.key, w.status])).toEqual([
+      ...['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'].map(k => [k, 'gestempelt']), ['e8', 'unterwegs'],
+    ])
+  })
+  it('Kann-Satz und Beispielsatz (mit Sprechtext) aus data/stages.js', () => {
+    const list = canDoList(c20, { today: TODAY })
+    expect(list[7]).toMatchObject({ world: '友達', canDo: expect.stringMatching(/^Ich kann/), canDoJp: '明日公園へ行きましょう。', canDoSay: 'あしたこうえんへ行きましょう' })
+    expect(canDoList({ completedLessons: ['h1'] }, { path: P, today: TODAY })[0]).toMatchObject({ canDo: null, canDoJp: null, canDoSay: null })
   })
 })
 
@@ -49,7 +57,7 @@ describe('Welt je Station und je Kana (für „kommt auf der Reise“)', () => {
     const m = worldOfStation(P)
     expect(m['kana:h3']).toBe('Zwei')
     expect(m['dialog:d1']).toBe('Zwei')
-    expect(worldOfStation()['word:wb1']).toBe('ひらがな・三 & 文の基本')
+    expect(worldOfStation()['word:wb1']).toBe('富士')
   })
   it('Kana → Welt seiner Lektion', () => {
     expect(worldOfKana()['あ']).toBe(PATH[0].world)
