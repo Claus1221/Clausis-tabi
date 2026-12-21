@@ -6,6 +6,8 @@ import { speak, itemReading } from '../lib/speech.js'
 import { XP_PER_CARD } from '../lib/xp.js'
 import { distractorTiles } from '../lib/buildTiles.js'
 import { Btn } from './ui.jsx'
+import { WordLine } from './WordCard.jsx'
+import { segmentWords } from '../lib/wordInfo.js'
 
 // Satz-Bau-Aufgabe: Kacheln in die richtige Reihenfolge tippen. Geteilt von
 // Üben (SentenceQuiz/MixStep) und der Reise (Kapitel-Schritt).
@@ -45,14 +47,16 @@ export function BuildStep({ step, onSolved, typed = false, distractors = true, e
     color: C.sumi, cursor: result != null ? 'default' : 'pointer',
   })
 
-  // Auflösung (Antwort + Übersetzung) – in beiden Modi gleich.
+  // Auflösung (Antwort + Übersetzung) – in beiden Modi gleich. Jedes Wort der Antwort ist
+// antippbar und zeigt seine Wortkarte.
   const feedback = (
     <div style={{ fontWeight: 600, color: result ? C.matcha : C.shu }}>
       {result ? '✓ Richtig!' : '✗ Nicht ganz'}
-      <span style={{ display: 'block', fontWeight: 400, fontSize: 14, color: C.sumi, marginTop: 4, fontFamily: JP }}>
-        {target}
-        <button onClick={() => speak(step.say || step.answer.map(itemReading).join(''))} style={{ background: 'none', border: 'none', fontSize: 15, cursor: 'pointer', marginLeft: 6 }}>🔊</button>
-      </span>
+      {/* Lösung mit antippbaren Wörtern → Wortkarte darüber (components/WordCard.jsx). */}
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', fontWeight: 400, marginTop: 4 }}>
+        <WordLine segments={segmentWords(target, step.answer)} size={18} />
+        <button onClick={() => speak(step.say || step.answer.map(itemReading).join(''))} aria-label="Anhören" style={{ background: 'none', border: 'none', fontSize: 15, cursor: 'pointer', marginLeft: 6 }}>🔊</button>
+      </div>
       <span style={{ display: 'block', fontWeight: 400, fontSize: 13, color: C.textMuted }}>„{step.tr}"</span>
     </div>
   )

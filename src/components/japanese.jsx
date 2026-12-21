@@ -7,6 +7,9 @@ import { DIALOG_FURI } from '../data/dialogs.js'
 import { renderFuri } from '../lib/furigana.jsx'
 import { ProgressCtx } from '../state/ProgressContext.js'
 import { Card, Btn } from './ui.jsx'
+import { WordPopover, useWordCard } from './WordCard.jsx'
+import { lookupWord } from '../lib/wordInfo.js'
+import { parseFuri } from '../lib/furi.js'
 
 // Merkhilfe/Notiz zu einer aufgedeckten SRS-Karte. Wird unter der Karte gezeigt
 // und kann dort bearbeitet werden; gespeichert landet sie unter srs[key].note und
@@ -243,39 +246,27 @@ export function TappableSentence({ ex }) {
   )
 }
 
-// Eine japanische Zeile, bei der jedes bekannte Wort antippbar ist und seine
-// Bedeutung + den grammatischen Aufbau zeigt (gleiches Muster wie StoryLine).
+// Eine japanische Zeile, bei der jedes bekannte Wort antippbar ist und seine Wortkarte
+// zeigt – über dem Wort (components/WordCard.jsx: Lesung, Umschrift, Bedeutung, Aufbau, 🔊).
 // `furi`: bekannte Wörter in Kanji mit Lesung darüber – nur für geschriebene Szenen-Texte
 // (siehe lib/dialog.js: lineFuri), nicht für frei erzeugte Zeilen im KI-Gespräch.
 export function TappableJp({ text, size = 19, hint = false, furi = false }) {
   const tokens = lexTokens(text)
-  const [active, setActive] = useState(null)
-  const tk = active != null ? tokens[active] : null
+  const { active, bind, close } = useWordCard(text)
+  const tk = active ? tokens[active.i] : null
+  const partsOf = t => (furi && DIALOG_FURI[t.t] ? parseFuri(DIALOG_FURI[t.t]) : [{ t: t.t }])
   return (
     <div>
       <div style={{ fontSize: size, fontFamily: JP, color: C.sumi, lineHeight: 1.85 }}>
         {tokens.map((t, i) => {
           if (!t.de) return <span key={i} style={{ whiteSpace: 'pre' }}>{t.t}</span>
-          const on = active === i
-          return (
-            <span key={i} role="button" onClick={() => setActive(on ? null : i)}
-              style={{ cursor: 'pointer', borderRadius: 4, padding: '0 1px',
-                borderBottom: `2px dotted ${on ? C.shu : `${C.indigo}66`}`,
-                background: on ? `${C.shu}22` : 'transparent' }}>{furi && DIALOG_FURI[t.t] ? renderFuri(DIALOG_FURI[t.t]) : t.t}</span>
-          )
+          return <span key={i} {...bind(i, t.t)}>{furi && DIALOG_FURI[t.t] ? renderFuri(DIALOG_FURI[t.t]) : t.t}</span>
         })}
       </div>
       {tk ? (
-        <div style={{ background: `${C.indigo}10`, border: `1px solid ${C.indigo}30`, borderRadius: 8, padding: '8px 10px', marginTop: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-            <span style={{ fontSize: 18, fontFamily: JP, color: C.sumi }}>{tk.t}</span>
-            {tk.r && <span style={{ fontSize: 12, color: C.textMuted }}>{tk.r}</span>}
-          </div>
-          <div style={{ fontSize: 14, color: C.indigo, fontWeight: 600 }}>{tk.de}</div>
-          {tk.b && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Aufbau: {tk.b}</div>}
-        </div>
+        <WordPopover info={lookupWord(tk.t) || { ...tk, reading: null, romaji: '' }} parts={partsOf(tk)} anchor={active.el} focus={active.kb} onClose={close} />
       ) : hint ? (
-        <div style={{ fontSize: 11, color: C.textMuted, fontStyle: 'italic', marginTop: 6 }}>💡 Tippe ein Wort für Bedeutung & Form</div>
+        <div style={{ fontSize: 11, color: C.textMuted, fontStyle: 'italic', marginTop: 6 }}>💡 Tippe ein Wort für die Wortkarte</div>
       ) : null}
     </div>
   )

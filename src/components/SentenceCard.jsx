@@ -5,7 +5,8 @@ import { speak } from '../lib/speech.js'
 import { SPEECH_INPUT_SUPPORTED, startListening, stopListening } from '../lib/listen.js'
 import { SRS_RATINGS, feedbackColor } from '../lib/srs.js'
 import { sentenceInfo, sentenceFormat, listenChoices, spokenMatches, sentenceOfKey } from '../lib/sentences.js'
-import { renderFuri } from '../lib/furigana.jsx'
+import { sentenceSegments } from '../lib/wordInfo.js'
+import { WordLine } from './WordCard.jsx'
 import { BuildStep } from './BuildStep.jsx'
 import { CardNote } from './japanese.jsx'
 import { Card, Btn } from './ui.jsx'
@@ -18,7 +19,8 @@ import { Card, Btn } from './ui.jsx'
 //   'build'   deutscher Satz → aus Kacheln bauen, mit 1–2 Ablenkern (lib/buildTiles.js)
 //   'speak'   deutscher Satz → sprechen (Spracherkennung wie in den Szenen); jederzeit
 //             „Stattdessen bauen“. Ohne Spracherkennung kommt gleich 'build'.
-// Danach die Rückseite wie bei jeder Karte (Schrift, Lesung, Bedeutung, 🔊, Merkhilfe)
+// Danach die Rückseite wie bei jeder Karte (Schrift, Lesung, Bedeutung, 🔊, Merkhilfe; jedes
+// Wort antippbar → Wortkarte, components/WordCard.jsx)
 // und die Bewertung: gewusst → Schwer/Gut/Leicht (3/4/5), nicht gewusst → „Weiter“ als
 // „Nochmal“ (1). Was die Bewertung bewirkt, entscheidet der Aufrufer über onRate – die
 // Regel „nur fällige Karten bewegen den Plan“ gilt wie überall (hooks/useReview.js).
@@ -159,9 +161,11 @@ export function SentenceCard({ sentenceKey, onRate, badge, speechSupported = SPE
         <button onClick={() => speak(s.say)} title="Anhören" aria-label="Anhören"
           style={{ position: 'absolute', top: 8, right: 10, background: 'none', border: 'none', fontSize: 18, cursor: 'pointer' }}>🔊</button>
         <div style={{ fontWeight: 700, color: result ? C.matcha : C.shu, marginBottom: 8 }}>{result ? '✓ Richtig!' : '✗ Noch nicht'}</div>
-        <div style={{ fontSize: 24, fontFamily: JP, lineHeight: s.furi ? 1.9 : 1.4, marginBottom: 4 }}>{s.furi ? renderFuri(s.furi) : s.jp}</div>
+        {/* Jedes Wort antippbar → Wortkarte darüber (components/WordCard.jsx). */}
+        <WordLine segments={sentenceSegments(s)} size={24} lineHeight={s.furi ? 1.9 : 1.4} style={{ marginBottom: 4 }} />
         {!s.furi && s.kana && s.kana !== s.jp && <div style={{ fontSize: 15, fontFamily: JP, color: C.indigo, marginBottom: 4 }}>{s.kana}</div>}
         <div style={{ fontSize: 14, color: C.textMuted }}>„{s.de}"</div>
+        <div style={{ fontSize: 11, color: C.textMuted, fontStyle: 'italic', marginTop: 6 }}>💡 Tippe ein Wort für die Wortkarte</div>
       </Card>
       {!check && <CardNote itemKey={sentenceKey} />}
       {check ? (
