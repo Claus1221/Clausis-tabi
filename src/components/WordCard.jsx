@@ -37,11 +37,14 @@ export const tapStyle = on => ({
 // Komponente, neuer Text), geht die Karte zu – sonst zeigte sie das Wort an derselben Stelle
 // des NEUEN Satzes. kb: per Tastatur geöffnet → der Fokus wandert in die Karte.
 export function useWordCard(resetKey) {
-  const [active, setActive] = useState(null)   // { i, el, kb }
+  const [state, setActive] = useState(null)   // { i, el, kb, key }
   useEffect(() => { setActive(null) }, [resetKey])
+  // Gehört der offene Index noch zum alten Satz, gilt er schon in diesem Render als zu –
+  // der Effekt oben räumt erst danach auf.
+  const active = state && state.key === resetKey ? state : null
   const bind = (i, label) => {
     const on = active?.i === i
-    const open = (e, kb) => setActive(on ? null : { i, el: e.currentTarget, kb })
+    const open = (e, kb) => setActive(on ? null : { i, el: e.currentTarget, kb, key: resetKey })
     return {
       role: 'button', tabIndex: 0, 'aria-label': `${label} – Wortkarte`, 'aria-expanded': on,
       onClick: e => open(e, false),

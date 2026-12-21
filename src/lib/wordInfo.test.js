@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { lookupWord, kanaToRomaji, segmentWords, wordSpeech, sentenceSegments } from './wordInfo.js'
+import { lookupWord, kanaToRomaji, segmentWords, wordSpeech, sentenceSegments, tokenInfo, tokenRuby } from './wordInfo.js'
 import { SENTENCES } from '../data/sentences.js'
-import { CHAPTERS } from '../data/chapters.js'
+import { CHAPTERS, STORY_TOKENS } from '../data/chapters.js'
+import { WORD_BLOCKS } from '../data/words.js'
+import { GRAMMAR } from '../data/grammar.js'
 import { GLOSSARY } from '../data/glossary.js'
 import { DIALOG_LEX } from '../data/dialogs.js'
 import { sentenceInfo, sentenceKey } from './sentences.js'
@@ -118,5 +120,49 @@ describe('Jede Satzkarte und jeder Satzbau ist ganz antippbar', () => {
       st.answer.forEach(t => { if (!lookupWord(t)) missing.push(`${c.id}: ${t}`) })
     }))
     expect(missing).toEqual([])
+  })
+})
+
+describe('Wortkarte aus Tokens (Lernseiten, Story)', () => {
+  it('Token-Angaben gehen vor, Lesung und Umschrift kommen dazu', () => {
+    const w = tokenInfo({ t: '見えます', r: 'みえます', de: 'zu sehen sein', b: 'Verb, höflich (見える)' })
+    expect(w).toMatchObject({ reading: 'みえます', romaji: 'miemasu', de: 'zu sehen sein', b: 'Verb, höflich (見える)' })
+  })
+  it('Anzeige-Umschrift am Token (は → wa) bleibt', () => {
+    expect(tokenInfo({ t: 'は', r: 'wa', de: '(Thema)' }).romaji).toBe('wa')
+  })
+  it('Partikel は vorn in einer Fügung: Umschrift und Aussprache „wa“', () => {
+    expect(kanaToRomaji('ではありません')).toBe('dewa arimasen')
+    expect(kanaToRomaji('はいけません')).toBe('wa ikemasen')
+    expect(wordSpeech(tokenInfo({ t: 'はいけません', de: 'darf nicht' }))).toBe('わいけません')
+    expect(kanaToRomaji('はなします')).toBe('hanashimasu')
+    expect(kanaToRomaji('はいります')).toBe('hairimasu')
+    expect(kanaToRomaji('ではない')).toBe('dewa nai')
+  })
+  it('Token ohne Bedeutung (Satzzeichen) → null', () => {
+    expect(tokenInfo({ t: '。' })).toBeNull()
+  })
+  it.each([
+    ['見えます', 'みえます', [{ t: '見', r: 'み' }, { t: 'えます' }]],
+    ['お茶', 'おちゃ', [{ t: 'お' }, { t: '茶', r: 'ちゃ' }]],
+    ['日本', 'にほん', [{ t: '日本', r: 'にほん' }]],
+    ['きれい', undefined, [{ t: 'きれい' }]],
+    ['は', 'wa', [{ t: 'は' }]],
+    ['乗り換え', 'のりかえ', [{ t: '乗', r: 'の' }, { t: 'り' }, { t: '換', r: 'か' }, { t: 'え' }]],
+    ['朝ご飯', 'あさごはん', [{ t: '朝', r: 'あさ' }, { t: 'ご' }, { t: '飯', r: 'はん' }]],
+    ['お手洗い', 'おてあらい', [{ t: 'お' }, { t: '手洗', r: 'てあら' }, { t: 'い' }]],
+  ])('Furigana-Teile: %s', (t, r, parts) => expect(tokenRuby(t, r)).toEqual(parts))
+
+  const SOURCES = [
+    ...Object.entries(STORY_TOKENS).map(([k, toks]) => [`Story ${k}`, toks]),
+    ...WORD_BLOCKS.flatMap(b => b.words.map(w => [`Wort ${w.kanji}`, w.ex.tokens])),
+    ...GRAMMAR.flatMap(g => (g.examples || []).filter(e => e.tokens).map(e => [`Grammatik ${g.id} ${e.jp}`, e.tokens])),
+  ]
+  it.each(SOURCES)('%s: jedes antippbare Kanji-Wort hat eine Lesung, Furigana gehen auf', (_, toks) => {
+    for (const t of toks.filter(x => x.de)) {
+      const w = tokenInfo(t)
+      if (/[一-龯々]/.test(t.t)) expect(w.reading, t.t).toBeTruthy()
+      expect(tokenRuby(t.t, t.r).map(p => p.t).join('')).toBe(t.t)
+    }
   })
 })
