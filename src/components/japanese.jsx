@@ -7,8 +7,8 @@ import { DIALOG_FURI } from '../data/dialogs.js'
 import { renderFuri } from '../lib/furigana.jsx'
 import { ProgressCtx } from '../state/ProgressContext.js'
 import { Card, Btn } from './ui.jsx'
-import { WordPopover, useWordCard } from './WordCard.jsx'
-import { lookupWord } from '../lib/wordInfo.js'
+import { WordPopover, useWordCard, Ruby } from './WordCard.jsx'
+import { lookupWord, tokenInfo, tokenRuby } from '../lib/wordInfo.js'
 import { parseFuri } from '../lib/furi.js'
 
 // Merkhilfe/Notiz zu einer aufgedeckten SRS-Karte. Wird unter der Karte gezeigt
@@ -100,7 +100,6 @@ export function KanjiOrigin({ jp }) {
 
 export function WordDetail({ word }) {
   const [copied, setCopied] = useState(false)
-  const [activeTok, setActiveTok] = useState(null)
 
   // „Aufbau"-Zeile aus den antippbaren Tokens (für die Zwischenablage).
   const aufbau = word.ex.tokens
@@ -123,8 +122,6 @@ export function WordDetail({ word }) {
     if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1800) }
   }
 
-  const tk = activeTok != null ? word.ex.tokens[activeTok] : null
-
   return (
     <div>
       {/* Kanji + Lesung + Übersetzung */}
@@ -140,7 +137,7 @@ export function WordDetail({ word }) {
         <div style={{ fontSize: 18, color: C.sumi, marginTop: 4 }}>{word.de}</div>
       </div>
 
-      {/* Beispielsatz (größer, antippbare Wörter) */}
+      {/* Beispielsatz (größer, antippbare Wörter → Wortkarte darüber) */}
       <Card>
         <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 600, letterSpacing: 1, marginBottom: 10, display: 'flex', justifyContent: 'space-between' }}>
           <span>BEISPIELSATZ</span>
@@ -148,37 +145,13 @@ export function WordDetail({ word }) {
         </div>
 
         <div style={{ fontSize: 32, fontFamily: JP, lineHeight: 1.5, marginBottom: 8 }}>
-          {word.ex.tokens.map((t, i) => {
-            if (!t.de) return <span key={i}>{t.t}</span>
-            const active = activeTok === i
-            return (
-              <span key={i} onClick={() => setActiveTok(active ? null : i)}
-                style={{
-                  cursor: 'pointer', borderRadius: 4, padding: '0 1px',
-                  borderBottom: `2px dotted ${active ? C.shu : `${C.indigo}66`}`,
-                  background: active ? `${C.shu}22` : 'transparent',
-                }}>{t.t}</span>
-            )
-          })}
+          <TokenWords tokens={word.ex.tokens} />
         </div>
         <div style={{ fontSize: 14, color: C.textMuted, marginBottom: 6 }}>{word.ex.kana}</div>
         <div style={{ fontSize: 16, color: C.indigo, marginBottom: 12 }}>„{word.ex.de}"</div>
-
-        {/* Tooltip / Detailbox zum angetippten Wort */}
-        {tk ? (
-          <div style={{ background: `${C.indigo}10`, border: `1px solid ${C.indigo}30`, borderRadius: 8, padding: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 4 }}>
-              <span style={{ fontSize: 24, fontFamily: JP, color: C.sumi }}>{tk.t}</span>
-              {tk.r && tk.r !== tk.t && <span style={{ fontSize: 14, color: C.textMuted }}>{tk.r}</span>}
-            </div>
-            <div style={{ fontSize: 15, color: C.indigo, fontWeight: 600 }}>{tk.de}</div>
-            <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Aufbau: {tk.b}</div>
-          </div>
-        ) : (
-          <div style={{ fontSize: 12, color: C.textMuted, fontStyle: 'italic' }}>
-            💡 Tippe ein Wort im Satz für Bedeutung & Aufbau
-          </div>
-        )}
+        <div style={{ fontSize: 12, color: C.textMuted, fontStyle: 'italic' }}>
+          💡 Tippe ein Wort im Satz für die Wortkarte
+        </div>
       </Card>
 
       {/* Woher kommen die Kanji des Wortes? */}
@@ -200,49 +173,45 @@ export function WordDetail({ word }) {
   )
 }
 
-// Beispielsatz mit antippbaren Wörtern (Bedeutung + Aufbau als Tooltip).
+// Beispielsatz mit antippbaren Wörtern (Wortkarte über dem Wort: Lesung, Bedeutung, Aufbau).
 export function TappableSentence({ ex }) {
-  const [active, setActive] = useState(null)
   const tokens = ex.tokens || null
-  const tk = tokens && active != null ? tokens[active] : null
-
   return (
     <div style={{ padding: '6px 0', borderBottom: `1px solid ${C.washiDark}` }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
         <div style={{ fontSize: 26, fontFamily: JP, lineHeight: 1.5 }}>
-          {tokens ? tokens.map((t, i) => {
-            if (!t.de) return <span key={i}>{t.t}</span>
-            const on = active === i
-            return (
-              <span key={i} onClick={() => setActive(on ? null : i)}
-                style={{
-                  cursor: 'pointer', borderRadius: 4, padding: '0 1px',
-                  borderBottom: `2px dotted ${on ? C.shu : `${C.indigo}66`}`,
-                  background: on ? `${C.shu}22` : 'transparent',
-                }}>{t.t}</span>
-            )
-          }) : ex.jp}
+          {tokens ? <TokenWords tokens={tokens} /> : ex.jp}
         </div>
-        <button onClick={() => tokens ? speakTokens(tokens) : speak(ex.jp)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, flexShrink: 0 }}>🔊</button>
+        <button onClick={() => tokens ? speakTokens(tokens) : speak(ex.jp)} aria-label="Anhören" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, flexShrink: 0 }}>🔊</button>
       </div>
       <div style={{ fontSize: 13, color: C.textMuted, marginTop: 2 }}>{ex.kana}</div>
       <div style={{ fontSize: 15, color: C.indigo }}>„{ex.de}"</div>
-
-      {tokens && (tk ? (
-        <div style={{ background: `${C.indigo}10`, border: `1px solid ${C.indigo}30`, borderRadius: 8, padding: 10, marginTop: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-            <span style={{ fontSize: 22, fontFamily: JP, color: C.sumi }}>{tk.t}</span>
-            {tk.r && tk.r !== tk.t && <span style={{ fontSize: 13, color: C.textMuted }}>{tk.r}</span>}
-          </div>
-          <div style={{ fontSize: 14, color: C.indigo, fontWeight: 600 }}>{tk.de}</div>
-          <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Aufbau: {tk.b}</div>
-        </div>
-      ) : (
+      {tokens && (
         <div style={{ fontSize: 11, color: C.textMuted, fontStyle: 'italic', marginTop: 6 }}>
-          💡 Tippe ein Wort für Bedeutung & Aufbau
+          💡 Tippe ein Wort für die Wortkarte
         </div>
-      ))}
+      )}
     </div>
+  )
+}
+
+// Wörter aus Tokens mit eigenen Angaben ({ t, r?, de, b? } – Beispielsätze, Grammatik,
+// Story): Tokens mit Bedeutung sind antippbar und öffnen die Wortkarte über dem Wort
+// (components/WordCard.jsx). `ruby`: Kanji-Wörter mit ihrer Lesung darüber.
+export function TokenWords({ tokens, ruby = false }) {
+  const { active, bind, close } = useWordCard(tokens.map(t => t.t).join('|'))
+  const tk = active ? tokens[active.i] : null
+  const info = tk && tokenInfo(tk)
+  const partsOf = t => tokenRuby(t.t, t.r)
+  return (
+    <>
+      {tokens.map((t, i) => {
+        const inner = ruby ? <Ruby parts={partsOf(t)} /> : t.t
+        if (!t.de) return <span key={i}>{inner}</span>
+        return <span key={i} {...bind(i, t.t)}>{inner}</span>
+      })}
+      {info && <WordPopover info={info} parts={partsOf(tk)} anchor={active.el} focus={active.kb} onClose={close} />}
+    </>
   )
 }
 
@@ -272,41 +241,17 @@ export function TappableJp({ text, size = 19, hint = false, furi = false }) {
   )
 }
 
-// Antippbare Story-Zeile mit Furigana: Wort tippen → Lesung, Bedeutung, Aufbau.
-// `tr` = direkte deutsche Übersetzung, die unter dem Satz steht.
+// Antippbare Story-Zeile mit Furigana: Wort tippen → Wortkarte über dem Wort (Lesung,
+// Bedeutung, Aufbau). `tr` = direkte deutsche Übersetzung, die unter dem Satz steht.
 export function StoryLine({ tokens, tr }) {
-  const [active, setActive] = useState(null)
-  const tk = active != null ? tokens[active] : null
   return (
     <div>
       <div style={{ fontSize: 24, fontFamily: JP, lineHeight: 2.1, color: C.sumi }}>
-        {tokens.map((t, i) => {
-          const hasKanji = /[一-龯々]/.test(t.t)
-          const inner = hasKanji && t.r ? <ruby>{t.t}<rt style={{ fontSize: '0.5em', color: '#6B6660', fontWeight: 400 }}>{t.r}</rt></ruby> : t.t
-          if (!t.de) return <span key={i}>{inner}</span>
-          const on = active === i
-          return (
-            <span key={i} onClick={() => setActive(on ? null : i)}
-              style={{ cursor: 'pointer', borderRadius: 4, padding: '0 1px', borderBottom: `2px dotted ${on ? C.shu : `${C.indigo}66`}`, background: on ? `${C.shu}22` : 'transparent' }}>
-              {inner}
-            </span>
-          )
-        })}
-        <button onClick={() => speakTokens(tokens)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, marginLeft: 6, verticalAlign: 'middle' }}>🔊</button>
+        <TokenWords tokens={tokens} ruby />
+        <button onClick={() => speakTokens(tokens)} aria-label="Anhören" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, marginLeft: 6, verticalAlign: 'middle' }}>🔊</button>
       </div>
       {tr && <div style={{ fontSize: 15, color: C.indigo, marginTop: 6 }}>„{tr}"</div>}
-      {tk ? (
-        <div style={{ background: `${C.indigo}10`, border: `1px solid ${C.indigo}30`, borderRadius: 8, padding: 10, marginTop: 10, textAlign: 'left', maxWidth: 300, margin: '10px auto 0' }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-            <span style={{ fontSize: 22, fontFamily: JP, color: C.sumi }}>{tk.t}</span>
-            {tk.r && <span style={{ fontSize: 13, color: C.textMuted }}>{tk.r}</span>}
-          </div>
-          <div style={{ fontSize: 15, color: C.indigo, fontWeight: 600 }}>{tk.de}</div>
-          {tk.b && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Aufbau: {tk.b}</div>}
-        </div>
-      ) : (
-        <div style={{ fontSize: 11, color: C.textMuted, fontStyle: 'italic', marginTop: 8 }}>💡 Tippe ein Wort für Bedeutung & Aufbau</div>
-      )}
+      <div style={{ fontSize: 11, color: C.textMuted, fontStyle: 'italic', marginTop: 8 }}>💡 Tippe ein Wort für die Wortkarte</div>
     </div>
   )
 }

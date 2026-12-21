@@ -47,13 +47,42 @@ function guessB(t, fromWordList) {
   return ''
 }
 
+// Ein Token mit eigenen Angaben (Beispielsätze der Wortliste, Grammatik-Beispiele, Story-
+// Zeilen: { t, r?, de, b? }) als Wortkarten-Info. Die Angaben des Tokens gehen vor – sie
+// sind für genau diesen Satz geschrieben –, das Lexikon füllt nur Lücken (Lesung, Aufbau).
+export function tokenInfo(tok) {
+  if (!tok?.de) return null
+  const t = tok.t
+  const lex = lookupWord(t)
+  const reading = KANA.test(t) ? t : (tok.r && KANA.test(tok.r) ? tok.r : lex?.reading || null)
+  const romaji = tok.r && LATIN.test(tok.r) ? tok.r : reading ? kanaToRomaji(reading, t) : ''
+  return { t, reading, romaji, de: tok.de, b: tok.b || lex?.b || '' }
+}
+
+// Furigana-Teile für ein Kanji-Wort mit Kana-Lesung: gleiche Kana vorn und hinten bleiben
+// ohne Lesung stehen (見えます/みえます → 見(み)えます, お茶/おちゃ → お茶(ちゃ)).
+// → [{ t, r? }]; ohne Kanji oder ohne Kana-Lesung einfach [{ t }].
+export function tokenRuby(t, r) {
+  if (!t || !r || !KANA.test(r) || !KANJI_RE.test(t)) return [{ t }]
+  // Abwechselnd Kanji- und Kana-Stücke; die Kana-Stücke müssen genau so in der Lesung
+  // stehen (乗り換え/のりかえ → 乗(の)り換(か)え, 朝ご飯/あさごはん → 朝(あさ)ご飯(はん)).
+  const runs = t.match(/[一-龯々〆ヶ]+|[^一-龯々〆ヶ]+/g)
+  const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const m = r.match(new RegExp('^' + runs.map(x => (KANJI_RE.test(x) ? '(.+?)' : `(${esc(x)})`)).join('') + '$'))
+  if (!m) return [{ t, r }]
+  return runs.map((x, i) => (KANJI_RE.test(x) ? { t: x, r: m[i + 1] } : { t: x }))
+}
+const KANJI_RE = /[一-龯々〆ヶ]/
+
 // Was die Sprachausgabe für das einzelne Wort bekommt: Partikeln mit Sprech-Lesung
 // (alleinstehendes は liest die Stimme sonst „ha“), sonst die Kana-Lesung.
 export function wordSpeech(info) {
   if (!info) return ''
   if (info.t === 'は') return 'わ'
   if (info.t === 'へ') return 'え'
-  return info.reading || info.t
+  const r = info.reading || info.t
+  const ws = r.match(WA_START)
+  return ws ? ws[1] + 'わ' + ws[2] : r
 }
 
 // Kanji-Schreibung zu einem Kana-Wort (Szenen-Lexikon, data/dialogs.js: DIALOG_FURI) für
@@ -75,6 +104,7 @@ const BASE = {
 const SMALL = { ゃ: 'ya', ゅ: 'yu', ょ: 'yo' }
 const SMALL_V = { ぁ: 'a', ぃ: 'i', ぅ: 'u', ぇ: 'e', ぉ: 'o' }
 const WA_END = /(こんにちは|こんばんは|には|では)$/
+const WA_START = /^(で|に|)は((?:ありま|いけま|ない$|ないで).*)$/
 const toHira = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
 
 // Einfache Hepburn-Umschrift: しゃ → sha, っ → Doppelkonsonant, ー → Vokal verlängert.
@@ -84,6 +114,9 @@ export function kanaToRomaji(kana, word = kana) {
   if (word === 'へ') return 'e'
   // Grüße und Partikel-Paare, die auf die Partikel は enden: こんにちは → konnichiwa.
   if (WA_END.test(word) && kana === word) return kanaToRomaji(kana.slice(0, -1)) + 'wa'
+  // Partikel は vorn in einer Fügung: ではありません → dewa arimasen, はいけません → wa ikemasen.
+  const ws = kana === word && word.match(WA_START)
+  if (ws) return kanaToRomaji(ws[1]) + 'wa ' + kanaToRomaji(ws[2])
   const s = toHira(String(kana || ''))
   let out = ''
   for (let i = 0; i < s.length; i++) {
